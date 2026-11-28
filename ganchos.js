@@ -336,7 +336,20 @@ L.pintarGanchoCta = async function (g) {
       }));
     return h("div", { class: "gc-caja " + (actual ? "ok" : "falta") },
       h("b", {}, clase === "gancho" ? "Gancho" : "CTA"),
-      actual ? h("p", {}, `“${actual.texto}”`, actual.tipo_nombre ? h("small", {}, " · " + actual.tipo_nombre) : null) : h("p", { class: "falta-txt" }, "Sin elegir"),
+      actual ? h("p", {}, `“${actual.texto}”`) : h("p", { class: "falta-txt" }, "Sin elegir"),
+      // Tipo de gancho del banco: se ve y se puede cambiar aquí mismo
+      clase === "gancho" && actual ? h("label", { class: "gc-tipo" }, "Tipo de gancho",
+        h("select", { onchange: async e => {
+          const tipo = e.target.value ? Number(e.target.value) : null;
+          const { error } = await sb.from("pieza").update({ gancho_tipo_id: tipo }).eq("id", actual.id);
+          if (error) return fallo(error, "cambiar el tipo de gancho");
+          const t = P.tipos.find(x => x.id === tipo);
+          actual.gancho_tipo_id = tipo; actual.tipo_nombre = t?.nombre || null; actual.tipo_numero = t?.numero ?? null;
+          if (L.G?.ganchoTipo) L.G.ganchoTipo.set(actual.id, { id: actual.id, tipo_nombre: actual.tipo_nombre, tipo_numero: actual.tipo_numero });
+          toast(t ? `Tipo de gancho: ${t.nombre} (#${t.numero})` : "Gancho sin tipo");
+        } }, h("option", { value: "" }, "— Sin tipo —"),
+          [...new Set(P.tipos.map(t => t.familia))].map(fam => h("optgroup", { label: fam },
+            P.tipos.filter(t => t.familia === fam).map(t => h("option", { value: t.id, selected: t.id === actual.gancho_tipo_id }, `${t.nombre} (#${t.numero})`)))))) : null,
       h("div", { class: "gc-acc" }, sel,
         h("button", { type: "button", class: "btn small", onclick: () => { P.alGuardar = () => L.abrirGuion(g.id); abrirPieza({ clase }, { guion_id: g.id }); } }, "+ Nuevo"),
         actual ? h("button", { type: "button", class: "btn small ghost", onclick: () => abrirPieza(actual) }, "Ver / votar") : null));

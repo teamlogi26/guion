@@ -24,6 +24,12 @@ async function cargarGuiones() {
   const { data, error } = await sb.from("guion_resumen").select("*").order("numero", { nullsFirst: false }).order("id");
   if (error) { fallo(error, "cargar los guiones"); return []; }
   G.lista = data;
+  // Tipo de gancho del banco que usa cada guion (para mostrarlo en la tarjeta)
+  const ids = data.map(g => g.gancho_id).filter(Boolean);
+  if (ids.length) {
+    const r = await sb.from("pieza_resumen").select("id, tipo_nombre, tipo_numero").in("id", ids);
+    G.ganchoTipo = new Map((r.data || []).map(p => [p.id, p]));
+  }
   return data;
 }
 async function cargarEscenas(guionIds) {
@@ -160,7 +166,11 @@ function tarjetaGuion(g) {
   const plegar = h("button", { type: "button", class: "plegar", "aria-expanded": String(abierta), "aria-label": abierta ? "Comprimir ficha" : "Expandir ficha",
     onclick: ev => { const a = art.classList.toggle("abierta"); a ? G_EXPANDIDOS.add(g.id) : G_EXPANDIDOS.delete(g.id);
       ev.currentTarget.setAttribute("aria-expanded", String(a)); ev.currentTarget.setAttribute("aria-label", a ? "Comprimir ficha" : "Expandir ficha"); } }, "▾");
-  const art = h("article", { class: "gcard g-est" + (abierta ? " abierta" : ""), "data-estado": estadoDe(g), "data-id": g.id },
+  // Tocar la tarjeta abre el editor (los botones de adentro mantienen su propia acción)
+  const art = h("article", { class: "gcard g-est" + (abierta ? " abierta" : ""), "data-estado": estadoDe(g), "data-id": g.id, tabindex: 0,
+    title: "Abrir el guion para editar",
+    onclick: e => { if (!e.target.closest("button, a, select, input, .est-wrap, .est-menu")) abrirEditor(g.id); },
+    onkeydown: e => { if (e.key === "Enter" && e.target === e.currentTarget) abrirEditor(g.id); } },
     h("div", { class: "gnum" }, String(g.numero ?? "–").padStart(2, "0")),
     h("div", { class: "gbody" },
       origenIdea(g),
@@ -168,6 +178,7 @@ function tarjetaGuion(g) {
       h("div", { class: "resumen" }, pildora(estadoDe(g), "mini"), h("span", {}, `≈ ${dur} s`),
         h("span", {}, `Grabado ${g.escenas_grabadas ?? 0}/${g.escenas ?? 0}`)),
       h("div", { class: "chips" },
+        (() => { const t = G.ganchoTipo?.get(g.gancho_id); return t?.tipo_nombre ? h("span", { class: "chip gancho-tipo", title: "Tipo de gancho del banco" }, `Gancho · ${t.tipo_nombre} #${t.tipo_numero}`) : null; })(),
         g.pilar && h("span", { class: "chip " + pilarClass(g.pilar) }, g.pilar),
         g.tematica && h("span", { class: "chip" }, g.tematica),
         g.objetivo && h("span", { class: "chip" }, g.objetivo),

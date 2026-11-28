@@ -213,9 +213,31 @@ async function cargarTodo() {
   state.votantes = votantes.data || [];
   state.votos = votos.data || [];
   state.guiones = guiones.data || [];
+  await cargarNotas();
   llenarSelects();
   pintarIdeas();
   pintarAjustes();
+}
+// ---------- notas del equipo en cada idea (tabla nota_idea; si no existe, la web sigue sin notas) ----------
+async function cargarNotas() {
+  const r = await sb.from("nota_idea").select("id, idea_id, votante_id, texto, creado_en").order("id");
+  state.notasOk = !r.error;
+  state.notas = r.error ? [] : r.data;
+}
+const notasDe = id => (state.notas || []).filter(n => n.idea_id === id);
+const CLAVE_VISTAS = () => "notas_vistas_" + (state.usuario?.id ?? "x");
+function vistas_() { try { return JSON.parse(localStorage.getItem(CLAVE_VISTAS()) || "{}"); } catch { return {}; } }
+function marcarVistas(ideaId) {
+  const ult = Math.max(0, ...notasDe(ideaId).map(n => n.id));
+  const v = vistas_(); v[ideaId] = ult;
+  try { localStorage.setItem(CLAVE_VISTAS(), JSON.stringify(v)); } catch { /* sin almacenamiento */ }
+}
+const notasNuevas = id => { const visto = vistas_()[id] || 0; return notasDe(id).filter(n => n.id > visto && n.votante_id !== state.usuario?.id).length; };
+function chipNotas(i) {
+  const n = notasDe(i.id).length;
+  if (!n) return null;
+  const nuevas = notasNuevas(i.id);
+  return h("span", { class: "chip notas" + (nuevas ? " nuevas" : ""), title: nuevas ? `${nuevas} nota${nuevas === 1 ? "" : "s"} sin ver` : "Notas del equipo" }, `💬 ${n}`);
 }
 async function recargarIdeas() {
   const [ideas, lotes, votos, guiones] = await Promise.all([
@@ -226,6 +248,7 @@ async function recargarIdeas() {
   if (!lotes.error) state.lotes = lotes.data;
   if (!votos.error) state.votos = votos.data;
   if (!guiones.error) state.guiones = guiones.data;
+  await cargarNotas();
   llenarSelects();
   pintarIdeas();
 }
@@ -401,10 +424,12 @@ function tarjetaIdea(i, umbral, max) {
           : i.estado !== "descartada" && state.usuario ? h("span", { class: "r-falta" }, "Falta tu voto") : null,
         h("span", {}, `★ ${prom != null ? fmt(prom) : "–"}`),
         h("span", {}, `${i.calificada ? fmt(p) : "–"}/${fmt(max)}`),
-        h("span", {}, `${v.length}/${activos.length} votos`)),
+        h("span", {}, `${v.length}/${activos.length} votos`),
+        chipNotas(i)),
       h("div", { class: "chips" },
         guionDe(i) && h("span", { class: "chip guion-tag", title: "Abrir el guion", onclick: ev => { ev.stopPropagation(); window.__logi.abrirGuion?.(guionDe(i).id); } }, `GUION ${guionDe(i).numero ?? ""}`),
         mio && h("span", { class: "chip votaste" }, `✓ Votaste ★${mio.puntaje}`),
+        chipNotas(i),
         !mio && !guionDe(i) && state.usuario && i.estado !== "descartada" && h("span", { class: "chip falta-tag" }, "Falta tu voto"),
         i.pilar && h("span", { class: "chip " + pilarClass(i.pilar) }, i.pilar),
         i.tematica && h("span", { class: "chip" }, i.tematica),
@@ -556,6 +581,46 @@ function pintarVotos() {
     : (d.votos[state.usuario.id] ? "Se guardó tu voto. Toca otra estrella para cambiarlo." : "Toca las estrellas: se guarda al instante.");
 }
 
+// Notas del equipo dentro del detalle de la idea (solo texto)
+function pintarNotas() {
+  const box = $("#notasBox"), idea = state.editando;
+  box.hidden = !state.notasOk;
+  if (!state.notasOk) return;
+  const lista = idea ? notasDe(idea.id) : [];
+  $("#notasHint").textContent = !idea ? "Guarda la idea para poder dejar notas." : lista.length ? `${lista.length} nota${lista.length === 1 ? "" : "s"}` : "Todavía no hay notas.";
+  $("#notaNueva").hidden = !idea || !state.usuario;
+  const cuando = s => new Date(s).toLocaleString("es-CO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  $("#notasLista").replaceChildren(...lista.map(n => {
+    const autor = state.votantes.find(v => v.id === n.votante_id);
+    const mia = state.usuario && n.votante_id === state.usuario.id;
+    return h("div", { class: "nota" + (mia ? " mia" : "") },
+      h("div", { class: "nota-head" }, h("b", {}, autor ? autor.nombre : "Alguien"), h("small", {}, cuando(n.creado_en)),
+        (mia || esAdminVotos()) && h("button", { type: "button", class: "nota-borrar", "aria-label": "Borrar nota", title: "Borrar nota", onclick: async () => {
+          if (!confirm("¿Borrar esta nota?")) return;
+          const { error } = await sb.from("nota_idea").delete().eq("id", n.id);
+          if (error) return fallo(error, "borrar la nota");
+          state.notas = state.notas.filter(x => x.id !== n.id);
+          pintarNotas(); pintarIdeas();
+        } }, "×")),
+      h("p", {}, n.texto));
+  }));
+  if (idea) marcarVistas(idea.id);
+}
+async function agregarNota() {
+  const t = $("#notaTexto"), texto = t.value.trim(), idea = state.editando;
+  if (!texto) { t.focus(); return toast("Escribe la nota primero."); }
+  if (!idea || !state.usuario) return;
+  const btn = $("#notaAgregar"); btn.disabled = true;
+  const { data, error } = await sb.from("nota_idea").insert({ idea_id: idea.id, votante_id: state.usuario.id, texto }).select().single();
+  btn.disabled = false;
+  if (error) return fallo(error, "guardar la nota");
+  state.notas.push(data); t.value = "";
+  pintarNotas(); pintarIdeas();
+  toast("Nota guardada");
+}
+$("#notaAgregar").onclick = agregarNota;
+$("#notaTexto").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); agregarNota(); } });
+
 function pintarParecidas() {
   const id = state.editando?.id;
   const lista = parecidas(form.titulo.value, form.texto_base.value, id);
@@ -598,6 +663,8 @@ function abrirIdea(idea) {
   pintarCalc();
   pintarVotos();
   pintarParecidas();
+  $("#notaTexto").value = "";
+  pintarNotas();
   dlg.showModal();
   ajustarTexto();
   arriba(dlg);

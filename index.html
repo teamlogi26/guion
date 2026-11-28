@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=42">
+<link rel="stylesheet" href="styles.css?v=44">
 </head>
 <body>
 <div class="glow" id="glow"></div>
@@ -164,7 +164,7 @@
         <form id="guionForm">
           <div class="view-head">
             <div>
-              <button type="button" class="linkbtn" id="edVolver">← Todos los guiones</button>
+              <button type="button" class="btn ed-volver" id="edVolver"><span aria-hidden="true">←</span> Volver a Guiones</button>
               <h2 style="margin-top:6px">Editar guion</h2>
               <div class="ed-meta" id="edMeta"></div>
             </div>
@@ -346,6 +346,17 @@
         </div>
         <div id="votos"></div>
       </div>
+      <div class="idea-notas" id="notasBox" hidden>
+        <div class="idea-voto-head">
+          <h3>Notas del equipo</h3>
+          <p class="hint" id="notasHint"></p>
+        </div>
+        <div id="notasLista"></div>
+        <div class="nota-nueva" id="notaNueva">
+          <textarea id="notaTexto" rows="2" placeholder="Escribe tu opinión sobre esta idea"></textarea>
+          <button type="button" class="btn small primary" id="notaAgregar">Agregar nota</button>
+        </div>
+      </div>
     </div>
 
     <div class="form-grid">
@@ -465,10 +476,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=42"></script>
-<script src="app.js?v=42"></script>
-<script src="guiones.js?v=42"></script>
-<script src="ganchos.js?v=42"></script>
-<script src="teleprompter.js?v=42"></script>
+<script src="config.js?v=44"></script>
+<script src="app.js?v=44"></script>
+<script src="guiones.js?v=44"></script>
+<script src="ganchos.js?v=44"></script>
+<script src="teleprompter.js?v=44"></script>
 </body>
 </html>
