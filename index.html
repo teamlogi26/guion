@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=44">
+<link rel="stylesheet" href="styles.css?v=45">
 </head>
 <body>
 <div class="glow" id="glow"></div>
@@ -20,6 +20,16 @@
     <div class="eyebrow">ReelLab</div>
     <h1 id="authTitle">Inicia sesión</h1>
     <p class="sub" id="authSub">Solo para el equipo. Si no tienes cuenta, pide una invitación.</p>
+
+    <!-- Con proyectos: perfiles recordados, usuario + PIN y selector de proyecto (sesion.js) -->
+    <div id="perfilesBox" hidden><div class="perfiles" id="perfiles"></div></div>
+    <form id="pinForm" hidden autocomplete="on">
+      <label class="f">Usuario <input type="text" id="pinUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="juanvargas" required></label>
+      <label class="f">PIN <input type="password" id="pinPin" name="password" autocomplete="current-password" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="••••••" required></label>
+      <button class="btn primary" type="submit">Entrar</button>
+      <button class="linkbtn" type="button" id="pinVolver">← Elegir otro perfil</button>
+    </form>
+    <div id="proySelector" hidden><div class="proy-tarjetas" id="proyTarjetas"></div></div>
 
     <form id="userForm" hidden>
       <label class="f">¿Quién eres? <select name="usuario" id="userSelect" required></select></label>
@@ -63,6 +73,10 @@
       </nav>
       <div class="nav-right">
         <a class="tab-proceso" href="proceso.html" title="Proceso de creación de videos (curso Viralidad)">Proceso</a>
+        <div class="proy" id="proyBox" hidden>
+          <button type="button" class="proy-btn" id="proyBtn" aria-haspopup="true" aria-expanded="false" aria-controls="proyMenu"></button>
+          <div class="proy-menu" id="proyMenu" hidden></div>
+        </div>
         <div class="user"><span id="userEmail"></span><button class="btn small ghost" id="cambiarUsuario" hidden>Cambiar</button><button class="btn small ghost" id="logout">Salir</button></div>
       </div>
     </div>
@@ -462,6 +476,17 @@
 </dialog>
 
 <!-- ============ Diálogo: nuevo guion ============ -->
+<!-- ============ Cambiar mi PIN (proyectos) ============ -->
+<dialog id="dlgPin">
+  <form class="cloud" id="pinCambio" method="dialog" style="max-width:380px">
+    <div class="dlg-head"><h2>Cambiar mi PIN</h2><button class="x" type="button" data-close aria-label="Cerrar">×</button></div>
+    <label class="f">PIN nuevo <input type="password" id="pinNuevo" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password" required></label>
+    <label class="f">Repite el PIN <input type="password" id="pinRepite" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password" required></label>
+    <p class="msg err" id="pinMsg" hidden></p>
+    <div class="dlg-foot"><span></span><div class="right"><button class="btn primary" type="submit">Guardar PIN</button></div></div>
+  </form>
+</dialog>
+
 <dialog id="dlgNuevoGuion">
   <form class="cloud" id="nuevoGuionForm" method="dialog" style="max-width:560px;margin:auto">
     <div class="dlg-head">
@@ -476,10 +501,11 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=44"></script>
-<script src="app.js?v=44"></script>
-<script src="guiones.js?v=44"></script>
-<script src="ganchos.js?v=44"></script>
-<script src="teleprompter.js?v=44"></script>
+<script src="config.js?v=45"></script>
+<script src="app.js?v=45"></script>
+<script src="guiones.js?v=45"></script>
+<script src="ganchos.js?v=45"></script>
+<script src="teleprompter.js?v=45"></script>
+<script src="sesion.js?v=45"></script>
 </body>
 </html>

@@ -116,7 +116,9 @@ $("#logout").onclick = () => sb.auth.signOut();
 
 // Sin login por ahora: config.js → REQUIERE_LOGIN = false. Para volver a exigirlo, ponerlo en true
 // y correr de nuevo las políticas "equipo_todo" de schema.sql.
-if (!window.REQUIERE_LOGIN) {
+if (window.MODO_PROYECTOS) {
+  // Inicio de sesión con usuario + PIN y proyectos: lo maneja sesion.js
+} else if (!window.REQUIERE_LOGIN) {
   $("#logout").hidden = true;
   setTimeout(() => entrar(null));
 } else sb.auth.onAuthStateChange((evento, session) => {
@@ -132,14 +134,16 @@ async function entrar(session) {
   if (!dentro) {
     dentro = true;
     await cargarTodo();
-    if (!window.REQUIERE_LOGIN && !usuarioGuardado()) return elegirUsuario();
+    if (!window.MODO_PROYECTOS && !window.REQUIERE_LOGIN && !usuarioGuardado()) return elegirUsuario();
     abrirApp();
   } else abrirApp();
 }
 function abrirApp() {
   $("#auth").hidden = true;
   $("#app").hidden = false;
-  if (!window.REQUIERE_LOGIN) {
+  if (window.MODO_PROYECTOS) {
+    $("#userEmail").textContent = "👤 " + (state.usuario?.nombre || "");
+  } else if (!window.REQUIERE_LOGIN) {
     $("#userEmail").textContent = "👤 " + (state.usuario?.nombre || "");
     $("#cambiarUsuario").hidden = false;
   }
@@ -178,8 +182,9 @@ $("#userForm").onsubmit = e => {
   window.__logi.vistas.ganchos && !$("#view-ganchos").hidden && window.__logi.vistas.ganchos();
 };
 $("#cambiarUsuario").onclick = () => elegirUsuario();
-const esAdminVotos = () => state.usuario?.nombre === ADMIN_VOTOS;
-const puedeVotar = votanteId => window.REQUIERE_LOGIN || esAdminVotos() || state.usuario?.id === votanteId;
+// Con proyectos: administra los votos el admin del proyecto (o el admin general)
+const esAdminVotos = () => window.MODO_PROYECTOS ? (!!state.usuario?.es_superadmin || state.rol === "admin") : state.usuario?.nombre === ADMIN_VOTOS;
+const puedeVotar = votanteId => (!window.MODO_PROYECTOS && window.REQUIERE_LOGIN) || esAdminVotos() || state.usuario?.id === votanteId;
 
 // Fila de estrellas de un votante. onPick(valor|null) se llama al hacer clic, si tiene permiso.
 function filaVoto(vt, valor, onPick) {
@@ -213,6 +218,13 @@ async function cargarTodo() {
   state.votantes = votantes.data || [];
   state.votos = votos.data || [];
   state.guiones = guiones.data || [];
+  // Con proyectos: solo votan (y aparecen) los miembros del proyecto activo
+  if (window.MODO_PROYECTOS && state.proyecto) {
+    const m = await sb.from("miembro").select("votante_id, rol").eq("proyecto_id", state.proyecto.id);
+    state.miembros = m.data || [];
+    const ids = new Set(state.miembros.map(x => x.votante_id));
+    state.votantes = state.votantes.filter(v => ids.has(v.id));
+  }
   await cargarNotas();
   llenarSelects();
   pintarIdeas();
@@ -963,5 +975,5 @@ $("#savePesos").onclick = async () => {
 
 // Para pruebas desde la consola del navegador
 window.__logi = { state, pintarIdeas, abrirIdea, pintarAjustes, llenarSelects, entrar, filaVoto, arriba,
-  sb, h, $, $$, toast, fallo, valores, irA, vistas, votosDe, puntaje, puntajeMax };
+  sb, h, $, $$, toast, fallo, valores, irA, vistas, votosDe, puntaje, puntajeMax, cargarTodo };
 })();
