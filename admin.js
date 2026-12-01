@@ -67,6 +67,24 @@ async function pintarEquipo() {
     h("p", { class: "hint" }, esAdmin() ? "Cada persona entra con su usuario y un PIN de 6 números. Tú les das el acceso y puedes cambiarles el PIN." : "Las personas que trabajan en este proyecto."),
     h("div", { class: "adm-lista" }, equipo.map(fila))];
 
+  // Dar acceso de una vez a todos los que aún no tienen, con un PIN temporal (cada quien lo cambia al entrar)
+  const sinAcceso = equipo.filter(v => !v.user_id);
+  if (esAdmin() && sinAcceso.length) {
+    const pinT = campoPin("PIN para todos");
+    hijos.push(h("div", { class: "adm-add adm-todos" },
+      h("h4", {}, `Dar acceso a los ${sinAcceso.length} que aún no tienen`),
+      h("p", { class: "hint" }, `${sinAcceso.map(v => v.nombre).join(", ")}. Todos reciben ese mismo PIN. Cada quien lo puede cambiar después en su menú → «Cambiar mi PIN».`),
+      h("div", { class: "adm-acc" }, pinT, h("button", { type: "button", class: "btn primary", onclick: async e => {
+        if (!pinOk(pinT.value)) return toast("El PIN debe tener 6 números", true);
+        if (!confirm(`¿Dar acceso a ${sinAcceso.length} personas con ese PIN?`)) return;
+        e.currentTarget.disabled = true;
+        const hechos = [];
+        for (const v of sinAcceso) { const r = await funcion({ accion: "activar", votante_id: v.id, pin: pinT.value }); if (r) hechos.push(`@${r.nickname}`); }
+        toast(hechos.length ? `Acceso listo: ${hechos.join(", ")}` : "No se pudo dar acceso", !hechos.length);
+        pintarEquipo();
+      } }, "Dar acceso a todos"))));
+  }
+
   if (esAdmin()) {
     // Agregar: usuario nuevo o alguien que ya existe en otro proyecto
     const nom = h("input", { type: "text", placeholder: "Nombre y apellido" });

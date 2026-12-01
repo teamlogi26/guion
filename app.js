@@ -567,6 +567,7 @@ function pintarIdeas() {
   else cont.push(...bloques);
 
   $("#list").replaceChildren(...cont);
+  window.__logi?.refrescarCampana?.();   // la campana se actualiza con votos y notas
 }
 
 // ---------- diálogo de idea ----------
@@ -1018,5 +1019,5 @@ $("#savePesos").onclick = async () => {
 // Para pruebas desde la consola del navegador
 window.__logi = { state, pintarIdeas, abrirIdea, pintarAjustes, llenarSelects, entrar, filaVoto, arriba,
   sb, h, $, $$, toast, fallo, valores, irA, vistas, votosDe, puntaje, puntajeMax, cargarTodo,
-  MODO: !!window.MODO_PROYECTOS, proyId: () => (window.MODO_PROYECTOS && state.proyecto ? state.proyecto.id : null) };
+  notasNuevas, MODO: !!window.MODO_PROYECTOS, proyId: () => (window.MODO_PROYECTOS && state.proyecto ? state.proyecto.id : null) };
 })();

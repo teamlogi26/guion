@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=46">
+<link rel="stylesheet" href="styles.css?v=47">
 </head>
 <body>
 <div class="glow" id="glow"></div>
@@ -73,6 +73,19 @@
       </nav>
       <div class="nav-right">
         <a class="tab-proceso" href="proceso.html" title="Proceso de creación de videos (curso Viralidad)">Proceso</a>
+        <div class="campana" id="campanaBox" hidden>
+          <button type="button" class="campana-btn" id="campanaBtn" aria-expanded="false" aria-controls="campanaPanel" aria-label="Notificaciones">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+            <span class="campana-n" id="campanaN" hidden></span>
+          </button>
+          <div class="campana-panel" id="campanaPanel" hidden>
+            <div class="cp-tabs" role="tablist">
+              <button type="button" role="tab" id="cpTabPend" aria-selected="true">Pendientes</button>
+              <button type="button" role="tab" id="cpTabAct" aria-selected="false">Actividad</button>
+            </div>
+            <div class="cp-cuerpo" id="cpCuerpo"></div>
+          </div>
+        </div>
         <div class="proy" id="proyBox" hidden>
           <button type="button" class="proy-btn" id="proyBtn" aria-haspopup="true" aria-expanded="false" aria-controls="proyMenu"></button>
           <div class="proy-menu" id="proyMenu" hidden></div>
@@ -484,6 +497,7 @@
 <dialog id="dlgPin">
   <form class="cloud" id="pinCambio" method="dialog" style="max-width:380px">
     <div class="dlg-head"><h2>Cambiar mi PIN</h2><button class="x" type="button" data-close aria-label="Cerrar">×</button></div>
+    <p class="hint" id="pinAviso" hidden>Entraste con un PIN temporal. Crea tu propio PIN de 6 números: solo tú lo vas a saber.</p>
     <label class="f">PIN nuevo <input type="password" id="pinNuevo" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password" required></label>
     <label class="f">Repite el PIN <input type="password" id="pinRepite" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password" required></label>
     <p class="msg err" id="pinMsg" hidden></p>
@@ -505,12 +519,13 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=46"></script>
-<script src="app.js?v=46"></script>
-<script src="guiones.js?v=46"></script>
-<script src="ganchos.js?v=46"></script>
-<script src="teleprompter.js?v=46"></script>
-<script src="admin.js?v=46"></script>
-<script src="sesion.js?v=46"></script>
+<script src="config.js?v=47"></script>
+<script src="app.js?v=47"></script>
+<script src="guiones.js?v=47"></script>
+<script src="ganchos.js?v=47"></script>
+<script src="teleprompter.js?v=47"></script>
+<script src="admin.js?v=47"></script>
+<script src="campana.js?v=47"></script>
+<script src="sesion.js?v=47"></script>
 </body>
 </html>

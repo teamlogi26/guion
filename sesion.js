@@ -140,23 +140,37 @@ async function salir() {
   location.hash = ""; location.reload();
 }
 
-// Cambiar el propio PIN
-function abrirPin() {
+// Cambiar el propio PIN (también el obligatorio cuando el PIN es temporal)
+const FACILES = new Set(["123456", "654321", "000000", "111111", "222222", "333333", "444444", "555555", "666666", "777777", "888888", "999999", "123123", "112233"]);
+let alCambiarPin = null;
+function abrirPin(obligatorio) {
   const d = $("#dlgPin");
   d.querySelector("form").reset();
   $("#pinMsg").hidden = true;
+  d.classList.toggle("obligatorio", !!obligatorio);
+  d.querySelector("h2").textContent = obligatorio ? "Crea tu PIN personal" : "Cambiar mi PIN";
+  $("#pinAviso").hidden = !obligatorio;
   d.showModal();
 }
+// El PIN temporal no se puede saltar: el diálogo no se cierra hasta que se cambie
+const pedirPinNuevo = () => new Promise(res => { alCambiarPin = res; abrirPin(true); });
+$("#dlgPin").addEventListener("cancel", e => { if ($("#dlgPin").classList.contains("obligatorio")) e.preventDefault(); });
+$("#dlgPin [data-close]").addEventListener("click", e => {
+  if ($("#dlgPin").classList.contains("obligatorio")) { e.stopImmediatePropagation(); $("#dlgPin").showModal?.(); }
+}, true);
 $("#pinCambio").onsubmit = async e => {
   e.preventDefault();
   const a = $("#pinNuevo").value.trim(), b = $("#pinRepite").value.trim();
   const msg = t => { $("#pinMsg").hidden = false; $("#pinMsg").textContent = t; };
   if (!/^\d{6}$/.test(a)) return msg("El PIN debe tener 6 números.");
   if (a !== b) return msg("Los dos PIN no coinciden.");
-  const { error } = await sb.auth.updateUser({ password: a });
-  if (error) return msg("No se pudo cambiar: " + error.message);
+  if (FACILES.has(a)) return msg("Ese PIN es muy fácil de adivinar. Elige otro.");
+  const { error } = await sb.auth.updateUser({ password: a, data: { pin_temporal: false } });
+  if (error) return msg(/same|different/i.test(error.message) ? "Elige un PIN distinto al temporal." : "No se pudo cambiar: " + error.message);
+  $("#dlgPin").classList.remove("obligatorio");
   $("#dlgPin").close();
-  toast("PIN cambiado");
+  toast("PIN guardado");
+  if (alCambiarPin) { const r = alCambiarPin; alCambiarPin = null; r(); }
 };
 
 // Con proyectos, los «lotes» son los meses: se cambian los textos de la pantalla
