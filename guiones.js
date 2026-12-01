@@ -21,7 +21,9 @@ const pilarClass = p => p === "Importación" ? "imp" : p === "E-commerce" ? "eco
 
 // ---------- datos ----------
 async function cargarGuiones() {
-  const { data, error } = await sb.from("guion_resumen").select("*").order("numero", { nullsFirst: false }).order("id");
+  let q = sb.from("guion_resumen").select("*");
+  if (L.MODO) q = q.eq("proyecto_id", L.proyId());
+  const { data, error } = await q.order("numero", { nullsFirst: false }).order("id");
   if (error) { fallo(error, "cargar los guiones"); return []; }
   G.lista = data;
   // Tipo de gancho del banco que usa cada guion (para mostrarlo en la tarjeta)
@@ -139,6 +141,9 @@ function origenIdea(g) {
 // ---------- agrupación por mes (según creado_en) ----------
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 function mesDe(g) {
+  if (L.MODO && g.periodo_anio != null && g.periodo_mes != null) {
+    return { clave: `${g.periodo_anio}-${String(g.periodo_mes).padStart(2, "0")}`, etiqueta: g.periodo_nombre || `${MESES[g.periodo_mes - 1]} ${g.periodo_anio}` };
+  }
   const d = g.creado_en ? new Date(g.creado_en) : null;
   if (!d || isNaN(d)) return { clave: "0000-00", etiqueta: "Sin fecha" };
   return { clave: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, etiqueta: `${MESES[d.getMonth()]} ${d.getFullYear()}` };
@@ -249,11 +254,15 @@ $("#nuevoGuionForm").addEventListener("submit", async e => {
 // Crea un guion a partir de una idea, con el texto base como punto de partida
 async function crearGuion(idea) {
   await cargarGuiones();
-  const numero = Math.max(0, ...G.lista.map(g => g.numero || 0)) + 1;
   const parte = 1 + G.lista.filter(g => g.idea_id === idea.id).length;
-  const { data, error } = await sb.from("guion").insert({
-    idea_id: idea.id, parte, numero, titulo: idea.titulo, objetivo: null, estado: "pendiente", locacion: "Oficina / estudio", duracion_max_s: 60
-  }).select().single();
+  const fila = { idea_id: idea.id, parte, titulo: idea.titulo, objetivo: null, estado: "pendiente", locacion: "Oficina / estudio", duracion_max_s: 60 };
+  if (L.MODO) {
+    fila.proyecto_id = L.proyId();
+    if (idea.periodo_id) fila.periodo_id = idea.periodo_id;   // sin numero: lo asigna el disparador
+  } else {
+    fila.numero = Math.max(0, ...G.lista.map(g => g.numero || 0)) + 1;
+  }
+  const { data, error } = await sb.from("guion").insert(fila).select().single();
   if (error) return fallo(error, "crear el guion");
   // Reparte el texto base como punto de partida: 1.ª línea → gancho, última → CTA, el resto → historia
   const lineas = (idea.texto_base || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -275,6 +284,7 @@ L.crearGuion = crearGuion;
 L.cargarGuiones = cargarGuiones;
 L.G = G;
 L.cargarEscenas = cargarEscenas;
+L.resetGuiones = () => { G.lista = []; G.sbGuion = null; G.editando = null; };
 L.porMes = lista => porMes(lista);
 L.abrirGuion = id => abrirEditor(id);
 
@@ -353,7 +363,12 @@ async function generarSketch(e, i, btn, alListo) {
 
 let dlgBanco;
 async function abrirBanco(alElegir) {
-  const { data, error } = await sb.from("bloque").select("sketch_url, dialogo, plano, tipo, guion_id, orden").not("sketch_url", "is", null);
+  let qb = sb.from("bloque").select("sketch_url, dialogo, plano, tipo, guion_id, orden").not("sketch_url", "is", null);
+  if (L.MODO) {
+    if (!G.lista.length) await cargarGuiones();
+    qb = qb.in("guion_id", G.lista.length ? G.lista.map(g => g.id) : [-1]);
+  }
+  const { data, error } = await qb;
   if (error) return fallo(error, "cargar el banco de sketches");
   const vistos = new Map();
   for (const b of data) if (!vistos.has(b.sketch_url)) vistos.set(b.sketch_url, b);

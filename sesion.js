@@ -92,8 +92,11 @@ async function usar(p, session) {
   guardar("proyecto", p.id);
   identidad(p);
   pintarCuenta();
+  // Al cambiar de proyecto no debe quedar nada del anterior en memoria
+  L.resetGuiones?.(); L.resetGanchos?.();
   if (primeraVez) { primeraVez = false; await L.entrar(session || (await sb.auth.getSession()).data.session); }
   else { await L.cargarTodo(); L.irA("ideas"); }
+  L.alCambiarProyecto?.();
   toast(`Proyecto: ${p.nombre}`);
 }
 
@@ -156,6 +159,14 @@ $("#pinCambio").onsubmit = async e => {
   toast("PIN cambiado");
 };
 
+// Con proyectos, los «lotes» son los meses: se cambian los textos de la pantalla
+(() => {
+  const pill = $("#fLote")?.closest("label");
+  if (pill?.firstChild?.nodeType === 3) pill.firstChild.textContent = "Mes ";
+  const dl = document.querySelector('#ideaForm select[name="lote_id"]')?.closest("label");
+  if (dl?.firstChild?.nodeType === 3) dl.firstChild.textContent = "Mes ";
+})();
+
 // ---------- arranque ----------
 sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") mostrarLogin(); });
 (async () => {
@@ -163,4 +174,5 @@ sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") mostrarLogin(); });
   if (data.session) despues(data.session); else mostrarLogin();
 })();
 L.usarProyecto = usar;
+L.aplicarIdentidad = p => { identidad(p); pintarCuenta(); };
 })();

@@ -6,7 +6,9 @@ const { sb, h, $, $$, toast, fallo } = L;
 
 const ESTADOS_P = { en_uso: "En uso", potencial: "Con potencial", usado: "Usado", descartado: "Descartado" };
 const OBJETIVOS_CTA = ["Seguidores", "Guardados", "Comentarios", "Venta", "Viralidad"];
-const HERRAMIENTAS = ["Cloxia", "Waichat", "Logigho", "MarketLab", "KORVEX", "WCL", "People Flow"];
+const HERRAMIENTAS_WILBER = ["Cloxia", "Waichat", "Logigho", "MarketLab", "KORVEX", "WCL", "People Flow"];
+// Con proyectos, las herramientas salen del catálogo del proyecto activo (Ajustes)
+const HERRAMIENTAS = () => L.MODO ? (L.state.catalogo || []).filter(c => c.tipo === "herramienta" && c.activo).map(c => c.valor) : HERRAMIENTAS_WILBER;
 const P = { piezas: [], tipos: [], palabras: [], votos: [], vista: "banco", editando: null, borrador: null };
 
 const palabras = s => (s || "").trim() ? s.trim().split(/\s+/).length : 0;
@@ -48,13 +50,17 @@ const guionDe = id => (L.G?.lista || []).find(g => g.id === Number(id));
 
 // ---------- datos ----------
 async function cargar() {
+  let qp = sb.from("pieza_resumen").select("*").order("creado_en", { ascending: false });
+  let qk = sb.from("palabra_clave").select("*").order("palabra");
+  if (L.MODO) { qp = qp.eq("proyecto_id", L.proyId()); qk = qk.eq("proyecto_id", L.proyId()); }
   const [p, t, k, v] = await Promise.all([
-    sb.from("pieza_resumen").select("*").order("creado_en", { ascending: false }),
+    qp,
     sb.from("gancho_tipo").select("*").order("familia").order("numero"),
-    sb.from("palabra_clave").select("*").order("palabra"),
+    qk,
     sb.from("voto_pieza").select("*")]);
   if (p.error) return fallo(p.error, "cargar ganchos y CTA (¿corriste 06_ganchos_cta.sql?)");
   P.piezas = p.data; P.tipos = t.data || []; P.palabras = k.data || []; P.votos = v.data || [];
+  if (L.MODO) { const ids = new Set(P.piezas.map(x => x.id)); P.votos = P.votos.filter(x => ids.has(x.pieza_id)); }
   if (!L.G?.lista?.length) await L.cargarGuiones?.();
 }
 
@@ -134,11 +140,11 @@ function biblioteca() {
 function palabrasClave() {
   const f = { palabra: h("input", { type: "text", placeholder: "CALCULADORA" }), variantes: h("input", { type: "text", placeholder: "calculadoras, calculador" }),
     recurso: h("input", { type: "text", placeholder: "Qué recibe quien la escribe" }),
-    herramienta: h("select", {}, h("option", { value: "" }, "—"), HERRAMIENTAS.map(x => h("option", { value: x }, x))) };
+    herramienta: h("select", {}, h("option", { value: "" }, "—"), HERRAMIENTAS().map(x => h("option", { value: x }, x))) };
   const crear = async () => {
     const palabra = sinTildes(f.palabra.value).toUpperCase().replace(/\s+/g, "");
     if (!palabra) return toast("Escribe la palabra", true);
-    const { error } = await sb.from("palabra_clave").insert({ palabra, variantes: f.variantes.value.trim() || null, recurso: f.recurso.value.trim() || null,
+    const { error } = await sb.from("palabra_clave").insert({ ...(L.MODO ? { proyecto_id: L.proyId() } : {}), palabra, variantes: f.variantes.value.trim() || null, recurso: f.recurso.value.trim() || null,
       herramienta: f.herramienta.value || null, codigo: `${palabra} ${hoy6()}` });
     if (error) return fallo(error, "guardar la palabra clave");
     toast("Palabra clave guardada"); await cargar(); pintar();
@@ -281,6 +287,7 @@ form.addEventListener("submit", async e => {
     objetivo: d.objetivo || null, palabra_clave_id: d.palabra_clave_id ? Number(d.palabra_clave_id) : null,
     guion_id: d.guion_id ? Number(d.guion_id) : null, estado: d.estado, checklist: d.checklist,
     resultado: d.estado === "usado" ? d.resultado : null, nota: d.nota.trim() || null };
+  if (L.MODO && !P.editando) fila.proyecto_id = L.proyId();
   let id;
   if (P.editando) {
     const { error } = await sb.from("pieza").update(fila).eq("id", P.editando.id);
@@ -357,5 +364,6 @@ L.pintarGanchoCta = async function (g) {
   cont.replaceChildren(caja("gancho"), caja("cta"));
 };
 
+L.resetGanchos = () => { P.piezas = []; P.tipos = []; P.palabras = []; P.votos = []; P.editando = null; P.borrador = null; P.alGuardar = null; };
 L.vistas.ganchos = vista;
 })();

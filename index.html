@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=45">
+<link rel="stylesheet" href="styles.css?v=46">
 </head>
 <body>
 <div class="glow" id="glow"></div>
@@ -319,7 +319,11 @@
         </div>
       </div>
       <div class="settings">
-        <div class="panel">
+        <!-- Con proyectos (admin.js): equipo, identidad del proyecto y, para el admin general, todos los proyectos -->
+        <div class="panel" id="panelEquipo" hidden></div>
+        <div class="panel" id="panelProyecto" hidden></div>
+        <div class="panel" id="panelProyectos" hidden></div>
+        <div class="panel" id="panelPesos">
           <h3>Pesos de la Calculadora de Viralidad</h3>
           <p class="hint">Al cambiar un peso, todos los puntajes se recalculan.</p>
           <div id="pesos"></div>
@@ -330,7 +334,7 @@
           <p class="hint">Pilares, temáticas, formatos, objetivos, presentadores y herramientas.</p>
           <div id="catalogos"></div>
         </div>
-        <div class="panel">
+        <div class="panel" id="panelVotantes">
           <h3>Personas que votan</h3>
           <p class="hint">Aparecen en el «Voto del equipo» de cada idea. Al quitar a alguien, sus votos se conservan.</p>
           <div id="votantes"></div>
@@ -501,11 +505,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=45"></script>
-<script src="app.js?v=45"></script>
-<script src="guiones.js?v=45"></script>
-<script src="ganchos.js?v=45"></script>
-<script src="teleprompter.js?v=45"></script>
-<script src="sesion.js?v=45"></script>
+<script src="config.js?v=46"></script>
+<script src="app.js?v=46"></script>
+<script src="guiones.js?v=46"></script>
+<script src="ganchos.js?v=46"></script>
+<script src="teleprompter.js?v=46"></script>
+<script src="admin.js?v=46"></script>
+<script src="sesion.js?v=46"></script>
 </body>
 </html>

@@ -196,27 +196,56 @@ function filaVoto(vt, valor, onPick) {
       onclick: () => onPick(valor === n ? null : n) }, "★"))));
 }
 
+// ---------- proyectos: todo se filtra por el proyecto activo y los «lotes» pasan a ser los MESES ----------
+const PID = () => window.MODO_PROYECTOS && state.proyecto ? state.proyecto.id : null;
+const porProy = q => PID() ? q.eq("proyecto_id", PID()) : q;
+const MESES_N = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+// Con proyectos, state.lotes contiene los meses del proyecto con la misma forma que un lote
+async function leerGrupos() {
+  if (!PID()) return sb.from("lote").select("*").order("numero");
+  const r = await sb.from("periodo").select("*").eq("proyecto_id", PID()).order("anio").order("mes");
+  if (r.error) return r;
+  return { data: r.data.map(p => ({ id: p.id, numero: p.anio * 100 + p.mes, nombre: p.nombre, anio: p.anio, mes: p.mes, es_mes: true })) };
+}
+const adaptarIdeas = arr => PID() ? arr.map(i => ({ ...i, lote_id: i.periodo_id, lote_nombre: i.periodo_nombre })) : arr;
+// Al guardar: el «lote» elegido es el mes, y la idea es del proyecto activo
+function paraGuardar(d) {
+  if (!PID()) return d;
+  const r = { ...d, proyecto_id: PID() };
+  if ("lote_id" in r) { r.periodo_id = r.lote_id; delete r.lote_id; }
+  return r;
+}
+function siguienteMes() {
+  const ult = [...state.lotes].sort((a, b) => b.numero - a.numero)[0];
+  const hoy = new Date();
+  let a = ult ? ult.anio : hoy.getFullYear(), m = ult ? ult.mes + 1 : hoy.getMonth() + 1;
+  if (m > 12) { m = 1; a += 1; }
+  return { anio: a, mes: m, nombre: `${MESES_N[m - 1]} ${a}` };
+}
+
 // ---------- datos ----------
 async function cargarTodo() {
   const [cat, pesos, ideas, lotes, votantes, votos, guiones] = await Promise.all([
     sb.from("catalogo").select("*").order("tipo").order("orden"),
     sb.from("peso_viralidad").select("*"),
-    sb.from("idea_con_puntaje").select("*"),
-    sb.from("lote").select("*").order("numero"),
+    porProy(sb.from("idea_con_puntaje").select("*")),
+    leerGrupos(),
     sb.from("votante").select("*").order("orden"),
     sb.from("voto").select("*"),
-    sb.from("guion").select("id, numero, idea_id")
+    porProy(sb.from("guion").select("id, numero, idea_id"))
   ]);
   if (cat.error) return fallo(cat.error, "cargar las listas");
   if (pesos.error) return fallo(pesos.error, "cargar los pesos");
   if (ideas.error) return fallo(ideas.error, "cargar las ideas");
-  if (lotes.error) return fallo(lotes.error, "cargar los lotes (¿corriste 05_lotes.sql?)");
-  state.catalogo = cat.data;
+  if (lotes.error) return fallo(lotes.error, PID() ? "cargar los meses" : "cargar los lotes (¿corriste 05_lotes.sql?)");
+  // Catálogos: los compartidos (sin proyecto) y los del proyecto activo
+  state.catalogo = PID() ? cat.data.filter(c => c.proyecto_id == null || c.proyecto_id === PID()) : cat.data;
   state.pesos = pesos.data;
-  state.ideas = ideas.data;
+  state.ideas = adaptarIdeas(ideas.data);
   state.lotes = lotes.data;
   state.votantes = votantes.data || [];
-  state.votos = votos.data || [];
+  const idsIdeas = new Set(state.ideas.map(i => i.id));
+  state.votos = (votos.data || []).filter(v => !PID() || idsIdeas.has(v.idea_id));
   state.guiones = guiones.data || [];
   // Con proyectos: solo votan (y aparecen) los miembros del proyecto activo
   if (window.MODO_PROYECTOS && state.proyecto) {
@@ -234,7 +263,8 @@ async function cargarTodo() {
 async function cargarNotas() {
   const r = await sb.from("nota_idea").select("id, idea_id, votante_id, texto, creado_en").order("id");
   state.notasOk = !r.error;
-  state.notas = r.error ? [] : r.data;
+  const ids = new Set(state.ideas.map(i => i.id));
+  state.notas = r.error ? [] : r.data.filter(n => !PID() || ids.has(n.idea_id));
 }
 const notasDe = id => (state.notas || []).filter(n => n.idea_id === id);
 const CLAVE_VISTAS = () => "notas_vistas_" + (state.usuario?.id ?? "x");
@@ -253,12 +283,13 @@ function chipNotas(i) {
 }
 async function recargarIdeas() {
   const [ideas, lotes, votos, guiones] = await Promise.all([
-    sb.from("idea_con_puntaje").select("*"), sb.from("lote").select("*").order("numero"), sb.from("voto").select("*"),
-    sb.from("guion").select("id, numero, idea_id")]);
+    porProy(sb.from("idea_con_puntaje").select("*")), leerGrupos(), sb.from("voto").select("*"),
+    porProy(sb.from("guion").select("id, numero, idea_id"))]);
   if (ideas.error) return fallo(ideas.error, "cargar las ideas");
-  state.ideas = ideas.data;
+  state.ideas = adaptarIdeas(ideas.data);
   if (!lotes.error) state.lotes = lotes.data;
-  if (!votos.error) state.votos = votos.data;
+  const idsIdeas = new Set(state.ideas.map(i => i.id));
+  if (!votos.error) state.votos = votos.data.filter(v => !PID() || idsIdeas.has(v.idea_id));
   if (!guiones.error) state.guiones = guiones.data;
   await cargarNotas();
   llenarSelects();
@@ -323,7 +354,8 @@ addEventListener("keydown", e => { if (e.key === "Escape") cerrarMas(); });
 const dosD = n => String(n).padStart(2, "0");
 const nombreLote = n => { const d = new Date(); return `LOTE ${n} · ${dosD(d.getDate())}/${dosD(d.getMonth() + 1)}/${d.getFullYear()}`; };
 const loteReciente = () => [...state.lotes].sort((a, b) => b.numero - a.numero)[0] || null;
-const siguienteNumero = () => Math.max(0, ...state.ideas.map(i => i.numero || 0)) + 1;
+// Con proyectos, la numeración empieza en 1 en cada mes
+const siguienteNumero = grupo => Math.max(0, ...state.ideas.filter(i => !PID() || i.lote_id === grupo).map(i => i.numero || 0)) + 1;
 const votosDe = id => state.votos.filter(v => v.idea_id === id);
 const promedio = arr => arr.length ? arr.reduce((s, v) => s + v.puntaje, 0) / arr.length : null;
 
@@ -394,7 +426,7 @@ $("#fLimpiar").onclick = () => {
 function pintarChipsFiltros() {
   const txt = id => { const s = $("#" + id); return s.selectedOptions[0]?.textContent || s.value; };
   const quitar = (id, vacio = "") => () => { $("#" + id).value = vacio; pintarIdeas(); };
-  const panel = [["fLote", "Lote"], ["fPilar", "Pilar"], ["fTematica", "Temática"], ["fEstado", "Estado"]]
+  const panel = [["fLote", PID() ? "Mes" : "Lote"], ["fPilar", "Pilar"], ["fTematica", "Temática"], ["fEstado", "Estado"]]
     .filter(([id]) => $("#" + id).value).map(([id, n]) => ({ t: `${n}: ${txt(id)}`, f: quitar(id) }));
   if ($("#fOrden").value !== "voto") panel.push({ t: "Orden: " + txt("fOrden"), f: quitar("fOrden", "voto") });
   const otros = [];
@@ -494,7 +526,7 @@ function pintarIdeas() {
     h("span", {}, h("b", {}, todas.filter(i => i.estado === "en_espera").length), "en espera"),
     h("span", {}, h("b", {}, todas.filter(i => i.calificada).length), "con calculadora"),
     h("span", {}, h("b", {}, state.ideas.filter(enGuion).length), "en guion"),
-    h("span", {}, h("b", {}, state.lotes.length), state.lotes.length === 1 ? "lote" : "lotes"));
+    h("span", {}, h("b", {}, state.lotes.length), PID() ? (state.lotes.length === 1 ? "mes" : "meses") : (state.lotes.length === 1 ? "lote" : "lotes")));
 
   // Las descartadas van al final, juntas en un desplegable (salvo que se filtre justo por «Descartada»)
   const aparte = fe !== "descartada";
@@ -517,7 +549,7 @@ function pintarIdeas() {
     const lista = grupos.get(k).sort(por);
     return h("section", { class: "lote-grupo" },
       h("div", { class: "lote-head" },
-        h("h3", {}, l ? l.nombre : "Sin lote"),
+        h("h3", {}, l ? l.nombre : PID() ? "Sin mes" : "Sin lote"),
         l && reciente && l.id === reciente.id && h("span", { class: "chip estado-calificada" }, "Más reciente"),
         h("span", { class: "lote-n" }, `${lista.length} idea${lista.length === 1 ? "" : "s"}`)),
       h("div", { class: "list" }, lista.map(i => tarjetaIdea(i, umbral, max))));
@@ -647,7 +679,7 @@ function llenarLoteSelect(sel, actual) {
   const nuevo = (Math.max(0, ...state.lotes.map(l => l.numero)) + 1);
   sel.replaceChildren(
     ...[...state.lotes].sort((a, b) => b.numero - a.numero).map(l => h("option", { value: l.id }, l.nombre)),
-    h("option", { value: "nuevo" }, `+ ${nombreLote(nuevo)}`));
+    h("option", { value: "nuevo" }, PID() ? `+ Nuevo mes: ${siguienteMes().nombre}` : `+ ${nombreLote(nuevo)}`));
   sel.value = actual != null ? String(actual) : (loteReciente() ? String(loteReciente().id) : "nuevo");
 }
 
@@ -694,6 +726,14 @@ $("#btnNew").onclick = () => abrirIdea(null);
 
 async function asegurarLote(valor) {
   if (valor && valor !== "nuevo") return Number(valor);
+  if (PID()) {   // con proyectos: crear el mes siguiente (queda registrado quién lo creó)
+    const s = siguienteMes();
+    const { data, error } = await sb.from("periodo").insert({ proyecto_id: PID(), anio: s.anio, mes: s.mes, nombre: s.nombre, creado_por: state.usuario?.id ?? null }).select().single();
+    if (error) { fallo(error, "crear el mes"); return null; }
+    const g = { id: data.id, numero: data.anio * 100 + data.mes, nombre: data.nombre, anio: data.anio, mes: data.mes, es_mes: true };
+    state.lotes.push(g);
+    return g.id;
+  }
   const numero = Math.max(0, ...state.lotes.map(l => l.numero)) + 1;
   const { data, error } = await sb.from("lote").insert({ numero, nombre: nombreLote(numero) }).select().single();
   if (error) { fallo(error, "crear el lote"); return null; }
@@ -748,12 +788,12 @@ async function guardarIdea(estadoNuevo, cerrar = true) {
 
   let id;
   if (state.editando) {
-    const { error } = await sb.from("idea").update(d).eq("id", state.editando.id);
+    const { error } = await sb.from("idea").update(paraGuardar(d)).eq("id", state.editando.id);
     if (error) { fallo(error, "guardar la idea"); return null; }
     id = state.editando.id;
   } else {
-    d.numero = siguienteNumero();
-    const { data, error } = await sb.from("idea").insert(d).select().single();
+    d.numero = siguienteNumero(d.lote_id);
+    const { data, error } = await sb.from("idea").insert(paraGuardar(d)).select().single();
     if (error) { fallo(error, "guardar la idea"); return null; }
     id = data.id;
   }
@@ -776,11 +816,11 @@ $("#btnVerGuion").onclick = () => { dlg.close(); window.__logi.abrirGuion?.(stat
 $("#btnRescatar").onclick = async () => {
   const o = state.editando, reciente = loteReciente();
   if (!o || !reciente) return;
-  const copia = { numero: siguienteNumero(), lote_id: reciente.id, rescatada_de: o.id, estado: "nueva", origen: o.origen,
+  const copia = { numero: siguienteNumero(reciente.id), lote_id: reciente.id, rescatada_de: o.id, estado: "nueva", origen: o.origen,
     titulo: o.titulo, texto_base: o.texto_base, texto_pantalla: o.texto_pantalla, pilar: o.pilar, tematica: o.tematica,
     formato: o.formato, presentador: o.presentador, referencia_url: o.referencia_url, contexto: o.contexto,
     palabras_clave: o.palabras_clave, herramienta: o.herramienta };
-  const { error } = await sb.from("idea").insert(copia);
+  const { error } = await sb.from("idea").insert(paraGuardar(copia));
   if (error) return fallo(error, "rescatar la idea");
   dlg.close(); toast(`Idea rescatada en ${reciente.nombre}. La original sigue en su lote.`);
   recargarIdeas();
@@ -862,8 +902,8 @@ $("#excelForm").addEventListener("submit", async e => {
   if (!sel.length) return toast("No hay ideas marcadas", true);
   const loteId = await asegurarLote($("#impLote").value);
   if (loteId == null) return;
-  let n = siguienteNumero() - 1;
-  const filas = sel.map(x => ({ ...x.d, numero: ++n, lote_id: loteId, estado: "nueva" }));
+  let n = siguienteNumero(loteId) - 1;
+  const filas = sel.map(x => paraGuardar({ ...x.d, numero: ++n, lote_id: loteId, estado: "nueva" }));
   const { data, error } = await sb.from("idea").insert(filas).select("id, numero");
   if (error) return fallo(error, "subir las ideas");
   const votos = [];
@@ -892,7 +932,9 @@ function pintarAjustes() {
       const existente = state.catalogo.find(c => c.tipo === tipo && c.valor.toLowerCase() === valor.toLowerCase());
       const res = existente
         ? await sb.from("catalogo").update({ activo: true }).eq("id", existente.id)
-        : await sb.from("catalogo").insert({ tipo, valor, orden: items.length + 1 });
+        : await sb.from("catalogo").insert({ tipo, valor, orden: items.length + 1,
+            // con proyectos: pilares, temáticas, herramientas y presentadores son del proyecto activo
+            ...(PID() && ["pilar", "tematica", "herramienta", "presentador"].includes(tipo) ? { proyecto_id: PID() } : {}) });
       if (res.error) return fallo(res.error, "agregar a la lista");
       if (tipo === "formato" && !state.pesos.some(p => p.clave === "formato:" + valor)) {
         await sb.from("peso_viralidad").insert({ clave: "formato:" + valor, etiqueta: "Formato " + valor, peso: 0 });
@@ -975,5 +1017,6 @@ $("#savePesos").onclick = async () => {
 
 // Para pruebas desde la consola del navegador
 window.__logi = { state, pintarIdeas, abrirIdea, pintarAjustes, llenarSelects, entrar, filaVoto, arriba,
-  sb, h, $, $$, toast, fallo, valores, irA, vistas, votosDe, puntaje, puntajeMax, cargarTodo };
+  sb, h, $, $$, toast, fallo, valores, irA, vistas, votosDe, puntaje, puntajeMax, cargarTodo,
+  MODO: !!window.MODO_PROYECTOS, proyId: () => (window.MODO_PROYECTOS && state.proyecto ? state.proyecto.id : null) };
 })();
