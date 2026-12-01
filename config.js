@@ -8,5 +8,5 @@ window.SUPABASE_KEY = "sb_publishable_fhuuoedmqqkvHe8O7yitJA_NhEQ_p1F";
 window.REQUIERE_LOGIN = false;
 
 // Proyectos con inicio de sesión (usuario + PIN). Se activa el día del cambio, junto con supabase/08_separacion_real.sql.
-// Para probarlo antes del cambio sin afectar a nadie: abrir la web con ?proyectos=1 al final del enlace.
-window.MODO_PROYECTOS = false || /[?&]proyectos=1/.test(location.search);
+// Activado el día del cambio (después de correr supabase/08_separacion_real.sql).
+window.MODO_PROYECTOS = true;

@@ -10,10 +10,10 @@ const ESTADOS_G = { pendiente: "Pendiente", guion_listo: "Guion listo", grabado:
 const PLANOS = ["Medio frontal", "Medio corto (frontal)", "Medio (frontal)", "Medio (3/4)", "Medio (perfil ligero)", "Medio + B-roll", "Medio + insertos", "Medio + planos de apoyo", "Medio (detalle del celular)", "Cercano (directo a cámara)", "Medio (ligero contrapicado)"];
 const CAMARAS = ["Estática", "Estática / B-roll", "Estática / leve acercamiento", "Estática (con sutil acercamiento)"];
 
-const G = { lista: [], editando: null, escenas: [], sbGuion: null, colTexto: false };
+const G = { lista: [], editando: null, escenas: [], sbGuion: null, colTexto: true };
 // El espacio del sketch tiene texto propio (columna bloque.sketch_texto), independiente de la imagen.
 // Si la columna aún no existe en Supabase, la web sigue funcionando sin ese campo.
-sb.from("bloque").select("sketch_texto").limit(1).then(r => { G.colTexto = !r.error; });
+// La columna bloque.sketch_texto ya existe en la base (antes se comprobaba aquí; sin sesión esa comprobación fallaba).
 const palabras = s => (s || "").trim() ? s.trim().split(/\s+/).length : 0;
 const seg = n => Math.round(n / PALABRAS_POR_SEG);
 const fmtT = n => (n == null || n === "") ? "" : String(Number(n)).replace(".", ",");
