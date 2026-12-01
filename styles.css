@@ -1280,3 +1280,12 @@ body.tp-lleno .tabbar, body.tp-lleno header.top { display: none; }
 @media screen and (max-width: 820px) {
   .campana-panel { position: fixed; left: 10px; right: 10px; top: 62px; width: auto; max-height: calc(100dvh - 170px); }
 }
+
+/* Banco de sketches: genéricos por crear */
+.banco-item.generico small { color: #FF8A8E; }
+.gen-faltan { margin-top: 16px; border-top: 1px solid #2A2A2A; padding-top: 10px; }
+.gen-faltan > summary { cursor: pointer; font-weight: 600; color: #DADADA; padding: 6px 0; }
+.gen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 8px; }
+.gen-crear { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; border: 1px dashed #3A3A3A; background: #1A1A1A; }
+.gen-crear small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.gen-acc { display: flex; gap: 6px; margin-top: 4px; }

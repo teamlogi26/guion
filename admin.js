@@ -74,10 +74,10 @@ async function pintarEquipo() {
     hijos.push(h("div", { class: "adm-add adm-todos" },
       h("h4", {}, `Dar acceso a los ${sinAcceso.length} que aún no tienen`),
       h("p", { class: "hint" }, `${sinAcceso.map(v => v.nombre).join(", ")}. Todos reciben ese mismo PIN. Cada quien lo puede cambiar después en su menú → «Cambiar mi PIN».`),
-      h("div", { class: "adm-acc" }, pinT, h("button", { type: "button", class: "btn primary", onclick: async e => {
+      h("div", { class: "adm-acc" }, pinT, h("button", { type: "button", class: "btn primary", onclick: async e => { const btn = e.currentTarget;
         if (!pinOk(pinT.value)) return toast("El PIN debe tener 6 números", true);
         if (!confirm(`¿Dar acceso a ${sinAcceso.length} personas con ese PIN?`)) return;
-        e.currentTarget.disabled = true;
+        btn.disabled = true;
         const hechos = [];
         for (const v of sinAcceso) { const r = await funcion({ accion: "activar", votante_id: v.id, pin: pinT.value }); if (r) hechos.push(`@${r.nickname}`); }
         toast(hechos.length ? `Acceso listo: ${hechos.join(", ")}` : "No se pudo dar acceso", !hechos.length);
@@ -99,12 +99,12 @@ async function pintarEquipo() {
     hijos.push(
       h("div", { class: "adm-add" }, h("h4", {}, "Agregar usuario nuevo"),
         h("div", { class: "adm-grid" }, nom, nick, pin, rolSel,
-          h("button", { type: "button", class: "btn primary", onclick: async e => {
+          h("button", { type: "button", class: "btn primary", onclick: async e => { const btn = e.currentTarget;
             if (!nom.value.trim() || nick.value.trim().length < 3) return toast("Escribe el nombre y un usuario de al menos 3 letras", true);
             if (!pinOk(pin.value)) return toast("El PIN debe tener 6 números", true);
-            e.currentTarget.disabled = true;
+            btn.disabled = true;
             const r = await funcion({ accion: "crear", nombre: nom.value.trim(), nickname: nick.value.trim(), pin: pin.value, proyecto_id: p.id, rol: rolSel.value });
-            e.currentTarget.disabled = false;
+            btn.disabled = false;
             if (r) { toast(`Listo: entra como @${r.nickname} con el PIN que le diste`); pintarEquipo(); L.cargarTodo(); }
           } }, "Crear usuario"))),
       h("div", { class: "adm-add" }, h("h4", {}, "Agregar a alguien que ya existe"),
@@ -135,25 +135,29 @@ function pintarProyecto() {
       h("label", { class: "f" }, "Nombre", nombre),
       h("label", { class: "f" }, "Color", color),
       h("label", { class: "f" }, "Logo (imagen cuadrada)", archivo)),
-    h("button", { type: "button", class: "btn primary", onclick: async e => {
-      e.currentTarget.disabled = true;
+    h("button", { type: "button", class: "btn primary", onclick: async e => { const btn = e.currentTarget;
+      btn.disabled = true;
       const cambios = { nombre: nombre.value.trim() || p.nombre, color: color.value };
       const f = archivo.files[0];
       if (f) {
         const ext = (f.name.split(".").pop() || "png").toLowerCase();
         const ruta = `proyecto-${p.id}/logo-${Date.now()}.${ext}`;
         const up = await sb.storage.from("logos").upload(ruta, f, { upsert: true, contentType: f.type });
-        if (up.error) { e.currentTarget.disabled = false; return fallo(up.error, "subir el logo"); }
+        if (up.error) { btn.disabled = false; return fallo(up.error, "subir el logo"); }
         cambios.logo_url = sb.storage.from("logos").getPublicUrl(ruta).data.publicUrl;
       }
       const { error } = await sb.from("proyecto").update(cambios).eq("id", p.id);
-      e.currentTarget.disabled = false;
+      btn.disabled = false;
       if (error) return fallo(error, "guardar el proyecto");
       Object.assign(p, cambios);
       const enLista = S.misProyectos?.find(x => x.id === p.id); if (enLista) Object.assign(enLista, cambios);
       L.aplicarIdentidad?.(p);
       toast("Proyecto actualizado"); pintarProyecto();
-    } }, "Guardar cambios"));
+    } }, "Guardar cambios"),
+    // Copia de seguridad: el plan gratis de Supabase no guarda copias restaurables
+    h("div", { class: "adm-add" }, h("h4", {}, "Copia de seguridad"),
+      h("p", { class: "hint" }, `Descarga todo ${p.nombre}: ideas, votos, notas, meses, guiones con sus escenas, ganchos, CTA y palabras clave. Sale un Excel para leer y un JSON completo para restaurar. Recomendado: una vez al mes. Las imágenes de los sketches no se incluyen (quedan en Supabase).`),
+      h("button", { type: "button", class: "btn", onclick: async e => { const btn = e.currentTarget; btn.disabled = true; await window.__copiaSeguridad?.(); btn.disabled = false; } }, "Descargar copia")));
 }
 
 // ---------- todos los proyectos (admin general) ----------

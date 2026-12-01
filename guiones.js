@@ -14,7 +14,9 @@ const G = { lista: [], editando: null, escenas: [], sbGuion: null, colTexto: tru
 // El espacio del sketch tiene texto propio (columna bloque.sketch_texto), independiente de la imagen.
 // Si la columna aún no existe en Supabase, la web sigue funcionando sin ese campo.
 // La columna bloque.sketch_texto ya existe en la base (antes se comprobaba aquí; sin sesión esa comprobación fallaba).
-const palabras = s => (s || "").trim() ? s.trim().split(/\s+/).length : 0;
+// Solo cuenta lo que se dice: no cuenta «Guía, no texto: …» ni lo que va entre paréntesis (indicaciones)
+const hablado = s => String(s || "").replace(/Guía, no texto:[^«]*(«[^»]*»:)?/g, " ").replace(/\([^)]*\)/g, " ");
+const palabras = s => { const t = hablado(s).trim(); return t ? t.split(/\s+/).length : 0; };
 const seg = n => Math.round(n / PALABRAS_POR_SEG);
 const fmtT = n => (n == null || n === "") ? "" : String(Number(n)).replace(".", ",");
 const pilarClass = p => p === "Importación" ? "imp" : p === "E-commerce" ? "ecom" : "";
@@ -343,23 +345,67 @@ function textoPrompt(e) {
 }
 function copiarPrompt(e) {
   const t = textoPrompt(e);
-  navigator.clipboard.writeText(t).then(() => toast("Prompt copiado. Pégalo en ChatGPT o Gemini con una foto de Wilber."), () => prompt("Copia el prompt:", t));
+  navigator.clipboard.writeText(t).then(() => toast("Prompt copiado. Pégalo en ChatGPT o Gemini con una foto del presentador."), () => prompt("Copia el prompt:", t));
 }
-// Genera el sketch con Gemini a través de la Edge Function «generar-sketch» (la clave vive en Supabase, no en la web)
-async function generarSketch(e, i, btn, alListo) {
-  if (!(e.sketch_prompt || e.dialogo || "").trim()) return toast("Escribe primero el prompt del sketch o el diálogo de la escena.");
-  const antes = btn.textContent;
-  btn.disabled = true; btn.textContent = "Generando…";
-  try {
-    const { data, error } = await sb.functions.invoke("generar-sketch", { body: { prompt: textoPrompt(e), guion: G.editando?.numero ?? G.editando?.id, escena: i + 1 } });
-    let msg = data?.error;
-    if (error?.name === "FunctionsFetchError") msg = "la función «generar-sketch» no está publicada en Supabase o no responde.";
-    else if (error) { try { msg = (await error.context?.json())?.error; } catch { /* sin detalle */ } msg = msg || error.message; }
-    if (msg) return toast("No se pudo generar: " + msg);
-    alListo(data.url);
-    toast("Sketch generado. Si no te gusta, genera otro. Recuerda guardar.");
-  } finally { btn.disabled = false; btn.textContent = antes; }
-}
+
+// Todas las escenas en un solo texto, para pegar una vez en ChatGPT o Gemini y pedir «la escena 1», «la 2»…
+$("#edPrompts").onclick = () => {
+  if (!G.escenas.length) return toast("El guion no tiene escenas.");
+  const t = ESTILO_SKETCH.replace(/ Escena: $/, "") + "\nVoy a pedirte un dibujo por escena. Usa siempre el mismo estilo y la misma cara.\n\n" +
+    G.escenas.map((e, i) => {
+      const pant = (e.texto_pantalla || "").replace(/^\d+:\d\d\s*/gm, "").replace(/\n/g, " · ").trim();
+      return `Escena ${i + 1} (${TIPOS[e.tipo] || e.tipo}): ${e.sketch_prompt || hablado(e.dialogo).trim()}` + (e.plano ? ` Plano: ${e.plano}.` : "") + (pant ? ` Texto visible: «${pant}».` : "");
+    }).join("\n");
+  navigator.clipboard.writeText(t).then(() => toast(`Prompts de ${G.escenas.length} escenas copiados. Pégalos con una foto del presentador y pide «la escena 1».`),
+    () => prompt("Copia los prompts:", t));
+};
+// Varias imágenes de una vez: se ordenan por nombre y van a las escenas sin sketch
+// (si son tantas como escenas, van a todas en orden)
+$("#edVarias").onclick = () => $("#edVariasFile").click();
+$("#edVariasFile").onchange = async ev => {
+  const files = [...ev.target.files].sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
+  ev.target.value = "";
+  if (!files.length || !G.editando) return;
+  const destino = files.length >= G.escenas.length ? G.escenas.map((e, i) => i) : G.escenas.map((e, i) => i).filter(i => !G.escenas[i].sketch_url);
+  if (!destino.length) return toast("Todas las escenas ya tienen sketch. Elige tantas imágenes como escenas para reemplazarlas todas.");
+  const n = Math.min(files.length, destino.length);
+  if (!confirm(`Se van a poner ${n} imágenes en las escenas ${destino.slice(0, n).map(i => i + 1).join(", ")} (por orden de nombre del archivo). ¿Seguir?`)) return;
+  toast("Subiendo imágenes…");
+  for (let k = 0; k < n; k++) {
+    const fl = files[k], i = destino[k];
+    const ext = (fl.name.split(".").pop() || "jpg").toLowerCase();
+    const path = `guion-${G.editando.id}/escena-${i + 1}-${Date.now()}.${ext}`;
+    const { error } = await sb.storage.from("sketches").upload(path, fl, { upsert: true, contentType: fl.type });
+    if (error) return fallo(error, `subir la imagen de la escena ${i + 1}`);
+    G.escenas[i].sketch_url = sb.storage.from("sketches").getPublicUrl(path).data.publicUrl;
+  }
+  pintarEscenas();
+  toast(`${n} imágenes puestas. Recuerda guardar.`);
+};
+
+// Banco genérico: 20 sketches reutilizables por proyecto (poses del presentador y apoyos visuales)
+const GENERICOS = [
+  ["senala", "Señalando a cámara", "Presentador señalando a la cámara con expresión segura, plano medio."],
+  ["pensando", "Pensando", "Presentador con la mano en el mentón, pensando, mirada hacia arriba."],
+  ["celular", "Mostrando el celular", "Presentador mostrando la pantalla de su celular a la cámara."],
+  ["producto", "Mostrando un producto", "Presentador sosteniendo una caja de producto y mostrándola a cámara."],
+  ["dedos", "Contando con los dedos", "Presentador levantando tres dedos para contar, mirando a cámara."],
+  ["sorpresa", "Sorprendido", "Presentador con cara de sorpresa, cejas levantadas, boca abierta."],
+  ["niega", "Negando con el dedo", "Presentador negando con el dedo índice, gesto de «no tan rápido»."],
+  ["serio", "Serio, brazos cruzados", "Presentador serio con los brazos cruzados mirando a cámara."],
+  ["camina", "Caminando hacia cámara", "Presentador caminando hacia la cámara, plano medio, en movimiento."],
+  ["computador", "Trabajando en el computador", "Presentador sentado trabajando en un computador portátil en un escritorio."],
+  ["bodega", "Bodega con cajas", "Bodega con estanterías y cajas de cartón apiladas, sin personas."],
+  ["barco", "Barco con contenedores", "Barco de carga lleno de contenedores llegando a un puerto, grúas al fondo."],
+  ["mapa", "Mapa China–Colombia", "Mapa simple con una línea punteada de China a Colombia, íconos de barco y avión."],
+  ["tienda-ig", "Tienda en Instagram", "Celular con un perfil de tienda en Instagram y una cuadrícula de productos."],
+  ["domicilio", "Domiciliario en moto", "Domiciliario en moto entregando un paquete en la puerta de una casa."],
+  ["top5", "Tablero Top 5", "Tablero con cinco puestos numerados del 1 al 5, vacío."],
+  ["checklist", "Lista con chulos", "Lista de tres puntos con chulos marcados, estilo pizarra."],
+  ["grafica", "Gráfica que sube", "Gráfica de barras de ventas subiendo con una flecha hacia arriba."],
+  ["plata", "Contando billetes", "Manos contando billetes sobre una mesa junto a una calculadora."],
+  ["equipo", "Equipo desde arriba", "Vista cenital de un equipo de tres personas trabajando en una mesa con portátiles."]];
+const carpetaGenericos = () => `genericos/${L.MODO && L.state.proyecto ? L.state.proyecto.slug : "general"}`;
 
 let dlgBanco;
 async function abrirBanco(alElegir) {
@@ -376,21 +422,49 @@ async function abrirBanco(alElegir) {
     const g = G.lista.find(x => x.id === b.guion_id);
     return { ...b, guion: g ? `Guion ${g.numero}` : "", generado: !/\/simples\//.test(b.sketch_url) };
   }).sort((a, b) => (b.generado - a.generado) || ((G.lista.find(x => x.id === a.guion_id)?.numero ?? 0) - (G.lista.find(x => x.id === b.guion_id)?.numero ?? 0)) || a.orden - b.orden);
+  // Genéricos del proyecto (carpeta sketches/genericos/<proyecto>/): los subidos se pueden elegir; los demás, crear
+  const carpeta = carpetaGenericos();
+  const lst = await sb.storage.from("sketches").list(carpeta, { limit: 100 });
+  const subidos = new Map((lst.data || []).filter(f => f.name && !f.name.startsWith(".")).map(f =>
+    [f.name.replace(/\.[^.]+$/, ""), sb.storage.from("sketches").getPublicUrl(`${carpeta}/${f.name}`).data.publicUrl]));
+  const genericos = GENERICOS.filter(([k]) => subidos.has(k)).map(([k, titulo, desc]) =>
+    ({ sketch_url: subidos.get(k), dialogo: `${titulo} · ${desc}`, guion: "Genérico", orden: 0, tipo: "", plano: "", generado: true, generico: true }));
+  const porCrear = GENERICOS.filter(([k]) => !subidos.has(k));
+  const todos = [...genericos, ...items];
+
   if (!dlgBanco) { dlgBanco = h("dialog", { id: "dlgBanco" }); document.body.append(dlgBanco); }
   const grid = h("div", { class: "banco-grid" });
   const pintar = q => {
     const t = (q || "").toLowerCase();
-    grid.replaceChildren(...items.filter(b => !t || `${b.dialogo} ${b.plano} ${b.guion} ${b.tipo}`.toLowerCase().includes(t)).map(b =>
-      h("button", { type: "button", class: "banco-item", title: b.dialogo || "", onclick: () => { dlgBanco.close(); alElegir(b.sketch_url); } },
+    grid.replaceChildren(...todos.filter(b => !t || `${b.dialogo} ${b.plano} ${b.guion} ${b.tipo}`.toLowerCase().includes(t)).map(b =>
+      h("button", { type: "button", class: "banco-item" + (b.generico ? " generico" : ""), title: b.dialogo || "", onclick: () => { dlgBanco.close(); alElegir(b.sketch_url); } },
         h("img", { src: b.sketch_url, alt: "", loading: "lazy" }),
-        h("small", {}, `${b.guion} · esc. ${b.orden} · ${b.generado ? "imagen" : "simple"}`),
+        h("small", {}, b.generico ? "Genérico" : `${b.guion} · esc. ${b.orden} · ${b.generado ? "imagen" : "simple"}`),
         h("span", {}, (b.dialogo || "").slice(0, 70)))));
+  };
+  const tarjetaCrear = ([k, titulo, desc]) => {
+    const fi = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async ev => {
+      const fl = ev.target.files[0]; if (!fl) return;
+      const ext = (fl.name.split(".").pop() || "png").toLowerCase();
+      const { error } = await sb.storage.from("sketches").upload(`${carpeta}/${k}.${ext}`, fl, { upsert: true, contentType: fl.type });
+      if (error) return fallo(error, "subir el sketch genérico");
+      toast(`«${titulo}» ya está en el banco`);
+      abrirBanco(alElegir);
+    } });
+    return h("div", { class: "gen-crear" }, h("b", {}, titulo), h("small", {}, desc),
+      h("div", { class: "gen-acc" },
+        h("button", { type: "button", class: "btn small", onclick: () => navigator.clipboard.writeText(ESTILO_SKETCH + desc).then(() => toast("Prompt copiado. Pégalo con una foto del presentador."), () => prompt("Copia el prompt:", ESTILO_SKETCH + desc)) }, "Copiar prompt"),
+        h("button", { type: "button", class: "btn small", onclick: () => fi.click() }, "Subir"), fi));
   };
   dlgBanco.replaceChildren(h("div", { class: "cloud banco" },
     h("div", { class: "dlg-head" }, h("h2", {}, "Banco de sketches"), h("button", { class: "x", type: "button", "aria-label": "Cerrar", onclick: () => dlgBanco.close() }, "×")),
-    h("p", { class: "hint" }, `${items.length} sketches usados en los guiones. Busca por lo que dice la escena, el plano o el guion, y haz clic para usarlo.`),
-    h("input", { type: "search", placeholder: "Buscar: pizza, mapa, celular, Guion 7…", oninput: ev => pintar(ev.target.value) }),
-    grid));
+    h("p", { class: "hint" }, `${genericos.length} genéricos y ${items.length} sketches usados en los guiones. Busca por lo que dice la escena, el plano o el guion, y haz clic para usarlo.`),
+    h("input", { type: "search", placeholder: "Buscar: señalando, mapa, celular, Guion 7…", oninput: ev => pintar(ev.target.value) }),
+    grid,
+    porCrear.length ? h("details", { class: "gen-faltan" },
+      h("summary", {}, `Sketches genéricos por crear · ${porCrear.length} de ${GENERICOS.length}`),
+      h("p", { class: "hint" }, "Poses y apoyos que sirven para muchos guiones. Copia el prompt, genera la imagen en ChatGPT o Gemini con una foto del presentador y súbela aquí: queda en el banco de este proyecto."),
+      h("div", { class: "gen-grid" }, porCrear.map(tarjetaCrear))) : null));
   pintar("");
   dlgBanco.showModal();
 }
@@ -442,10 +516,6 @@ function pintarEscenas() {
               img.replaceChildren(h("img", { src: url, alt: "" }));
               toast("Sketch elegido. Recuerda guardar.");
             }) }, "Del banco"),
-            h("button", { type: "button", class: "btn small ia", title: "Genera el sketch con Gemini usando el prompt de la escena", onclick: ev => generarSketch(e, i, ev.currentTarget, url => {
-              e.sketch_url = url; urlIn.value = url;
-              img.replaceChildren(h("img", { src: url, alt: "" }));
-            }) }, "✨ Generar con IA"),
             h("button", { type: "button", class: "btn small", title: "Copia el prompt con el estilo lápiz para ChatGPT o Gemini", onclick: () => copiarPrompt(e) }, "Copiar prompt")),
           urlIn,
           G.colTexto ? h("label", { class: "f sk-texto-f" }, "Texto en el espacio del sketch (se ve junto a la imagen)",

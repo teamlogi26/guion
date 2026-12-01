@@ -833,6 +833,89 @@ $("#btnDelete").onclick = async () => {
   dlg.close(); toast("Idea eliminada"); recargarIdeas();
 };
 
+// ---------- plantilla de Excel: con proyectos se arma con el equipo y las listas del proyecto activo ----------
+function plantillaProyecto(e) {
+  if (!PID() || !window.XLSX) return;            // sin proyectos se descarga la plantilla fija
+  e.preventDefault();
+  const p = state.proyecto, equipo = state.votantes.filter(v => v.activo);
+  const cab = ["Idea / Título *", "Pilar *", "Temática *", "Formato", "Guion / texto base", "Texto en pantalla", "Duración aprox. (seg)",
+    "Referencia (link)", "Contexto", "Palabras clave", "Herramienta", ...equipo.map(v => v.nombre), "Promedio"];
+  const ej = ["(EJEMPLO, bórralo) Título corto de la idea", valores("pilar")[0] || "", valores("tematica")[0] || "", valores("formato")[0] || "",
+    "Borrador del texto. Para saltar de línea dentro de la celda: Alt + Enter.", "", 45, "", "", "palabra, otra", "", ...equipo.map(() => ""), ""];
+  const ideas = XLSX.utils.aoa_to_sheet([[`Plantilla de ideas · ${p.nombre} · ReelLab`],
+    ["Una idea por fila desde la fila 5. * = obligatorio. Los votos (1 a 5) son opcionales; cada columna con nombre es una persona del equipo. No cambies los títulos de la fila 4."],
+    [], cab, ej]);
+  ideas["!cols"] = cab.map((c, i) => ({ wch: i === 0 ? 42 : i === 4 ? 60 : i >= 11 ? 12 : 18 }));
+  ideas["!freeze"] = { xSplit: 1, ySplit: 4 };
+  const col = l => l.length ? l : ["(sin datos: agrégalos en Ajustes)"];
+  const listas = [["Pilar", "Temática", "Formato", "Herramienta"]];
+  const L1 = col(valores("pilar")), L2 = col(valores("tematica")), L3 = col(valores("formato")), L4 = valores("herramienta");
+  for (let k = 0; k < Math.max(L1.length, L2.length, L3.length, L4.length); k++) listas.push([L1[k] || "", L2[k] || "", L3[k] || "", L4[k] || ""]);
+  const hojaListas = XLSX.utils.aoa_to_sheet(listas);
+  hojaListas["!cols"] = [{ wch: 26 }, { wch: 30 }, { wch: 22 }, { wch: 22 }];
+  const inst = XLSX.utils.aoa_to_sheet([["Cómo usar la plantilla"],
+    ["1. Escribe una idea por fila en la hoja «Ideas», desde la fila 5 (borra el ejemplo)."],
+    ["2. Obligatorio: Idea / Título, Pilar y Temática. Escríbelos igual que en la hoja «Listas»."],
+    ["3. «Guion / texto base»: el borrador. Para saltar de línea dentro de la celda: Alt + Enter."],
+    ["4. Votos de 1 a 5 por persona (opcionales), en la columna con su nombre."],
+    [`5. En la web: Ideas → «Subir Excel», en el proyecto ${p.nombre}. Eliges a qué mes van; la web avisa si una idea se parece a otra ya escrita.`]]);
+  inst["!cols"] = [{ wch: 110 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ideas, "Ideas");
+  XLSX.utils.book_append_sheet(wb, hojaListas, "Listas");
+  XLSX.utils.book_append_sheet(wb, inst, "Instrucciones");
+  XLSX.writeFile(wb, `Plantilla_Ideas_${p.slug || "proyecto"}.xlsx`);
+}
+document.querySelector('a[href^="Plantilla_Ideas"]')?.addEventListener("click", plantillaProyecto);
+
+// ---------- copia de seguridad del proyecto (Excel con una hoja por tabla + JSON completo) ----------
+async function copiaSeguridad() {
+  if (!PID()) return;
+  const p = state.proyecto;
+  toast("Preparando la copia…");
+  const ideaIds = state.ideas.map(i => i.id);
+  const [ideas, guiones, periodos, piezas, palabras, catalogo, miembros] = await Promise.all([
+    sb.from("idea").select("*").eq("proyecto_id", p.id).order("id"),
+    sb.from("guion").select("*").eq("proyecto_id", p.id).order("id"),
+    sb.from("periodo").select("*").eq("proyecto_id", p.id).order("id"),
+    sb.from("pieza").select("*").eq("proyecto_id", p.id).order("id"),
+    sb.from("palabra_clave").select("*").eq("proyecto_id", p.id).order("id"),
+    sb.from("catalogo").select("*").eq("proyecto_id", p.id).order("id"),
+    sb.from("miembro").select("*").eq("proyecto_id", p.id)]);
+  const err = [ideas, guiones, periodos, piezas, palabras, catalogo, miembros].find(r => r.error);
+  if (err) return fallo(err.error, "preparar la copia");
+  const gIds = guiones.data.map(g => g.id), pIds = piezas.data.map(x => x.id);
+  const enLotes = async (tabla, campo, ids) => {   // .in() en tandas para no pasar el límite de la URL
+    let out = [];
+    for (let k = 0; k < ids.length; k += 150) {
+      const r = await sb.from(tabla).select("*").in(campo, ids.slice(k, k + 150));
+      if (r.error) throw r.error;
+      out = out.concat(r.data);
+    }
+    return out;
+  };
+  let escenas, votos, notas, votosPiezas;
+  try {
+    [escenas, votos, notas, votosPiezas] = await Promise.all([enLotes("bloque", "guion_id", gIds), enLotes("voto", "idea_id", ideaIds),
+      enLotes("nota_idea", "idea_id", ideaIds), enLotes("voto_pieza", "pieza_id", pIds)]);
+  } catch (e) { return fallo(e, "preparar la copia"); }
+  const datos = { proyecto: p, fecha: new Date().toISOString(), meses: periodos.data, miembros: miembros.data, catalogo: catalogo.data,
+    ideas: ideas.data, votos, notas, guiones: guiones.data, escenas, ganchos_y_cta: piezas.data, votos_ganchos: votosPiezas, palabras_clave: palabras.data };
+  const hoy = new Date().toISOString().slice(0, 10), base = `ReelLab_${p.slug}_${hoy}`;
+  // JSON completo (sirve para restaurar)
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 1)], { type: "application/json" }));
+  a.download = base + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  // Excel legible (listas y textos convertidos a texto)
+  const plano = filas => filas.map(f => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, Array.isArray(v) ? v.join(" | ") : v && typeof v === "object" ? JSON.stringify(v) : v])));
+  const wb = XLSX.utils.book_new();
+  for (const [nombre, filas] of Object.entries(datos)) if (Array.isArray(filas) && filas.length)
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(plano(filas)), nombre.slice(0, 31));
+  XLSX.writeFile(wb, base + ".xlsx");
+  toast(`Copia descargada: ${ideas.data.length} ideas y ${guiones.data.length} guiones`);
+}
+window.__copiaSeguridad = copiaSeguridad;
+
 // ---------- subir Excel ----------
 const ALIAS = {
   titulo: /^(idea|t[ií]tulo|idea\s*\/\s*t[ií]tulo|idea central)/i,
