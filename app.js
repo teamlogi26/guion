@@ -237,7 +237,7 @@ async function cargarTodo() {
   if (cat.error) return fallo(cat.error, "cargar las listas");
   if (pesos.error) return fallo(pesos.error, "cargar los pesos");
   if (ideas.error) return fallo(ideas.error, "cargar las ideas");
-  if (lotes.error) return fallo(lotes.error, PID() ? "cargar los meses" : "cargar los lotes (¿corriste 05_lotes.sql?)");
+  if (lotes.error) return fallo(lotes.error, PID() ? "cargar los meses" : "cargar los lotes");
   // Catálogos: los compartidos (sin proyecto) y los del proyecto activo
   state.catalogo = PID() ? cat.data.filter(c => c.proyecto_id == null || c.proyecto_id === PID()) : cat.data;
   state.pesos = pesos.data;
@@ -313,6 +313,10 @@ function llenarSelects() {
   est.replaceChildren(h("option", { value: "" }, "Todos"), ...Object.entries(ESTADOS).map(([k, v]) => h("option", { value: k }, v)));
   est.value = actual;
   $$("select[data-cat]").forEach(s => llenarSelect(s, valores(s.dataset.cat), "—"));
+  // Un proyecto nuevo aún no tiene pilares: no se exige, y se avisa dónde agregarlos
+  const sinPilares = !valores("pilar").length;
+  form.pilar.required = !sinPilares;
+  const av = $("#pilarAviso"); if (av) av.hidden = !sinPilares;
   // En la calculadora, cada formato muestra lo que suma
   const fs = $("#ideaForm select[name=formato]");
   [...fs.options].forEach(o => { if (o.value) o.textContent = `${o.value} (+${fmt(peso("formato:" + o.value))})`; });
@@ -480,6 +484,7 @@ function tarjetaIdea(i, umbral, max) {
         i.herramienta && h("span", { class: "chip" }, "🔧 " + i.herramienta),
         i.nivel_conciencia != null && h("span", { class: "chip nivel" }, "Nivel " + i.nivel_conciencia),
         i.rescatada_de && h("span", { class: "chip" }, "Rescatada"),
+        i.referencia_url && h("a", { class: "chip ref", href: i.referencia_url, target: "_blank", rel: "noopener", title: "Abrir el video de referencia", onclick: ev => ev.stopPropagation() }, "↗ Referencia"),
         !guionDe(i) && h("span", { class: "chip estado-" + i.estado }, ESTADOS[i.estado])),
       i.calificada && h("div", { class: "dots", title: "Criterios en Sí" }, CRITERIOS.map(c => h("i", { class: i[c] ? "on" : "" })))),
     // Voto y calculadora como barras que se llenan
@@ -666,6 +671,14 @@ async function agregarNota() {
 $("#notaAgregar").onclick = agregarNota;
 $("#notaTexto").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); agregarNota(); } });
 
+// Link de referencia: el botón «Abrir» aparece cuando hay un enlace válido
+function verRef() {
+  const v = form.referencia_url.value.trim(), a = $("#refAbrir");
+  const ok = /^https?:\/\/\S+$/i.test(v);
+  a.hidden = !ok; if (ok) a.href = v;
+}
+form.referencia_url.addEventListener("input", verRef);
+
 function pintarParecidas() {
   const id = state.editando?.id;
   const lista = parecidas(form.titulo.value, form.texto_base.value, id);
@@ -710,6 +723,7 @@ function abrirIdea(idea) {
   pintarParecidas();
   $("#notaTexto").value = "";
   pintarNotas();
+  verRef();
   dlg.showModal();
   ajustarTexto();
   arriba(dlg);
@@ -823,7 +837,7 @@ $("#btnRescatar").onclick = async () => {
     palabras_clave: o.palabras_clave, herramienta: o.herramienta };
   const { error } = await sb.from("idea").insert(paraGuardar(copia));
   if (error) return fallo(error, "rescatar la idea");
-  dlg.close(); toast(`Idea rescatada en ${reciente.nombre}. La original sigue en su lote.`);
+  dlg.close(); toast(`Idea rescatada en ${reciente.nombre}. La original sigue en su ${PID() ? "mes" : "lote"}.`);
   recargarIdeas();
 };
 $("#btnDelete").onclick = async () => {
@@ -858,6 +872,7 @@ function plantillaProyecto(e) {
     ["2. Obligatorio: Idea / Título, Pilar y Temática. Escríbelos igual que en la hoja «Listas»."],
     ["3. «Guion / texto base»: el borrador. Para saltar de línea dentro de la celda: Alt + Enter."],
     ["4. Votos de 1 a 5 por persona (opcionales), en la columna con su nombre."],
+    ["   «Referencia (link)»: pega el enlace del video que inspira la idea (Instagram, TikTok…). Queda como botón «Referencia» en la ficha."],
     [`5. En la web: Ideas → «Subir Excel», en el proyecto ${p.nombre}. Eliges a qué mes van; la web avisa si una idea se parece a otra ya escrita.`]]);
   inst["!cols"] = [{ wch: 110 }];
   const wb = XLSX.utils.book_new();
@@ -1009,6 +1024,9 @@ function pintarAjustes() {
 
   $("#catalogos").replaceChildren(...Object.entries(CAT_TIPOS).map(([tipo, titulo]) => {
     const items = state.catalogo.filter(c => c.tipo === tipo && c.activo);
+    // Con proyectos: las listas del proyecto las cambia su admin; formatos y objetivos (compartidos), el admin general
+    const propio = ["pilar", "tematica", "herramienta", "presentador"].includes(tipo);
+    const puede = !PID() || !!state.usuario?.es_superadmin || (propio && state.rol === "admin");
     const input = h("input", { type: "text", placeholder: "Agregar…" });
     const agregar = async () => {
       const valor = input.value.trim();
@@ -1029,12 +1047,13 @@ function pintarAjustes() {
     return h("div", { class: "cat-group" },
       h("h4", {}, titulo),
       h("div", { class: "cat-items" }, items.length ? items.map(c => h("span", { class: "chip" }, c.valor,
-        h("button", { title: "Quitar de la lista", onclick: async () => {
+        puede && h("button", { title: "Quitar de la lista", onclick: async () => {
           const { error } = await sb.from("catalogo").update({ activo: false }).eq("id", c.id);
           if (error) return fallo(error, "quitar de la lista");
           cargarTodo();
         } }, "×"))) : h("span", { class: "chip" }, "Vacío")),
-      h("div", { class: "cat-add" }, input, h("button", { class: "btn small", onclick: agregar }, "Agregar")));
+      puede ? h("div", { class: "cat-add" }, input, h("button", { class: "btn small", onclick: agregar }, "Agregar"))
+            : h("p", { class: "hint" }, propio ? "Solo el administrador del proyecto puede cambiar esta lista." : "Lista compartida entre proyectos: la cambia el administrador general."));
   }));
 
   // Votantes del equipo

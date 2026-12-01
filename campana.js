@@ -35,7 +35,9 @@ async function cargar() {
 }
 function pendientes() {
   const yo = S.usuario?.id;
-  const ideas = (S.ideas || []).filter(i => !enGuion(i) && i.estado !== "descartada");
+  // Solo cuentan las ideas del mes más reciente: las de meses anteriores ya pasaron su votación
+  const mesActual = [...(S.lotes || [])].sort((a, b) => b.numero - a.numero)[0]?.id;
+  const ideas = (S.ideas || []).filter(i => !enGuion(i) && i.estado !== "descartada" && (mesActual == null || i.lote_id === mesActual));
   const sinVoto = ideas.filter(i => !(S.votos || []).some(v => v.idea_id === i.id && v.votante_id === yo));
   const nuevas = (S.ideas || []).map(i => ({ i, n: L.notasNuevas ? L.notasNuevas(i.id) : 0 })).filter(x => x.n > 0);
   return { sinVoto, nuevas };

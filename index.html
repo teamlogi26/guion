@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=49">
+<link rel="stylesheet" href="styles.css?v=50">
 </head>
 <body>
 <div class="glow" id="glow"></div>
@@ -373,6 +373,10 @@
       <div class="parecidas" id="parecidas" hidden></div>
       <label class="f idea-texto">Guion / texto base <textarea name="texto_base" rows="9"></textarea></label>
       <input type="hidden" name="texto_pantalla">
+      <label class="f idea-ref">Link de referencia (video que inspira la idea)
+        <span class="ref-fila"><input type="url" name="referencia_url" placeholder="https://www.instagram.com/reel/…" inputmode="url">
+          <a class="btn small" id="refAbrir" target="_blank" rel="noopener" hidden>Abrir ↗</a></span>
+      </label>
       <div class="idea-voto" id="votoBox">
         <div class="idea-voto-head">
           <h3 id="votoTit">Tu voto</h3>
@@ -400,14 +404,14 @@
           <label class="f">Origen <select name="origen"><option value="manual">Manual</option><option value="ia">Con IA</option><option value="referencia">Referencia viral</option></select></label>
         </div>
         <div class="row2">
-          <label class="f">Pilar <select name="pilar" data-cat="pilar" required></select></label>
+          <label class="f">Pilar <select name="pilar" data-cat="pilar" required></select>
+            <small class="hint" id="pilarAviso" hidden>Este proyecto aún no tiene pilares. El administrador los agrega en Ajustes.</small></label>
           <label class="f">Temática <select name="tematica" data-cat="tematica"></select></label>
         </div>
         <div class="row2">
           <label class="f">Herramienta WIL360 <select name="herramienta" data-cat="herramienta"></select></label>
           <label class="f">Presentador <select name="presentador" data-cat="presentador"></select></label>
         </div>
-        <label class="f">Referencia viral (link) <input type="url" name="referencia_url" placeholder="https://"></label>
         <label class="f">Contexto adicional (locación, utilería) <input type="text" name="contexto"></label>
         <label class="f">Palabras clave <input type="text" name="palabras_clave"></label>
       </div>
@@ -522,13 +526,13 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=49"></script>
-<script src="app.js?v=49"></script>
-<script src="guiones.js?v=49"></script>
-<script src="ganchos.js?v=49"></script>
-<script src="teleprompter.js?v=49"></script>
-<script src="admin.js?v=49"></script>
-<script src="campana.js?v=49"></script>
-<script src="sesion.js?v=49"></script>
+<script src="config.js?v=50"></script>
+<script src="app.js?v=50"></script>
+<script src="guiones.js?v=50"></script>
+<script src="ganchos.js?v=50"></script>
+<script src="teleprompter.js?v=50"></script>
+<script src="admin.js?v=50"></script>
+<script src="campana.js?v=50"></script>
+<script src="sesion.js?v=50"></script>
 </body>
 </html>

@@ -124,6 +124,9 @@ function stepper(g) {
 }
 
 // Idea de origen: número, voto del equipo y calculadora (sutil)
+// Con proyectos la numeración reinicia cada mes: el número se acompaña del mes («Dic 2026»)
+const mesCorto = n => String(n || "").replace(/^(\w{3})\w*\s+(\d{4})$/, "$1 $2");
+const mesIdea = idea => L.MODO && idea.lote_nombre ? " · " + mesCorto(idea.lote_nombre) : "";
 function origenIdea(g) {
   if (g.idea_id == null) return null;
   const idea = (L.state.ideas || []).find(i => i.id === g.idea_id);
@@ -134,8 +137,8 @@ function origenIdea(g) {
   const p = Number(idea.puntaje_total);
   const abrir = L.abrirIdea ? e => { e.stopPropagation(); L.abrirIdea(idea); } : null;
   return h("div", { class: "g-origen" },
-    abrir ? h("button", { type: "button", class: "g-idea", title: "Abrir la idea de origen", onclick: abrir }, `Idea #${idea.numero ?? "–"}`)
-          : h("span", { class: "g-idea" }, `Idea #${idea.numero ?? "–"}`),
+    abrir ? h("button", { type: "button", class: "g-idea", title: "Abrir la idea de origen", onclick: abrir }, `Idea #${idea.numero ?? "–"}${mesIdea(idea)}`)
+          : h("span", { class: "g-idea" }, `Idea #${idea.numero ?? "–"}${mesIdea(idea)}`),
     prom != null && h("span", { class: "g-met", title: `Voto del equipo · ${votos.length} voto${votos.length === 1 ? "" : "s"}` }, `★ ${fmt1(prom)}`),
     idea.calificada && !isNaN(p) && h("span", { class: "g-met", title: "Calculadora de viralidad" }, `${fmt1(p)}${max ? "/" + fmt1(max) : ""}`));
 }
@@ -210,7 +213,7 @@ function pintarLista() {
   cerrarMenu();
   if (!G.lista.length) {
     cont.replaceChildren(h("div", { class: "empty" }, h("b", {}, "Todavía no hay guiones"),
-      "Crea uno desde una idea aprobada con «+ Nuevo guion», o corre supabase/04_storyboard.sql para cargar los 6 elegidos."));
+      "Abre una idea y usa «Crear guion», o crea uno aquí con «+ Nuevo guion»."));
     return;
   }
   cont.replaceChildren(...porMes(G.lista).map(m => {
@@ -241,7 +244,7 @@ $("#btnNuevoGuion").onclick = () => {
   const ideas = L.state.ideas.filter(i => i.estado !== "descartada" && i.estado !== "en_guion" && i.guion_id == null)
     .sort((a, b) => (b.estado === "aprobada") - (a.estado === "aprobada") || Number(b.puntaje_total) - Number(a.puntaje_total));
   const sel = $("#ngIdea");
-  sel.replaceChildren(...ideas.map(i => h("option", { value: i.id }, `${i.numero ?? ""} · ${i.titulo}${i.estado === "aprobada" ? "  ✓ aprobada" : ""}`)));
+  sel.replaceChildren(...ideas.map(i => h("option", { value: i.id }, `${L.MODO && i.lote_nombre ? mesCorto(i.lote_nombre) + " · " : ""}#${i.numero ?? ""} · ${i.titulo}${i.estado === "aprobada" ? "  ✓ aprobada" : ""}`)));
   if (!ideas.length) return toast("Primero agrega una idea en la pestaña Ideas", true);
   $("#dlgNuevoGuion").showModal();
 };
@@ -319,9 +322,21 @@ async function abrirEditor(id) {
   $("#edMeta").textContent = [g.pilar, g.tematica, g.formato].filter(Boolean).join(" · ");
   pintarEscenas();
   L.pintarGanchoCta?.(g);
+  G.sucio = false;
+  G.abiertoEn = g.actualizado_en;      // para detectar si otra persona guardó mientras tanto
   scrollTo(0, 0);
 }
-$("#edVolver").onclick = () => vistaGuiones();
+// Cambios sin guardar: se avisa antes de salir del editor (volver, cambiar de pestaña o cerrar la página)
+const editorAbierto = () => !$("#gEditor").hidden && !$("#view-guiones").hidden;
+const salirSinGuardar = () => !G.sucio || !editorAbierto() || confirm("Tienes cambios sin guardar en este guion. ¿Salir sin guardar?");
+$("#edVolver").onclick = () => { if (salirSinGuardar()) { G.sucio = false; vistaGuiones(); } };
+document.addEventListener("click", e => {
+  if (!e.target.closest("#tabs button, #tabbar button[data-view], #masSheet button[data-view], #proyMenu .pm-op")) return;
+  if (!salirSinGuardar()) { e.stopPropagation(); e.preventDefault(); } else G.sucio = false;
+}, true);
+addEventListener("beforeunload", e => { if (G.sucio && editorAbierto()) { e.preventDefault(); e.returnValue = ""; } });
+$("#guionForm").addEventListener("input", () => { G.sucio = true; });
+$("#guionForm").addEventListener("change", () => { G.sucio = true; });
 $("#edStoryboard").onclick = async () => { if (await guardarGuion(true)) { G.sbGuion = G.editando.id; L.irA("storyboard"); } };
 $("#guionForm").addEventListener("input", actualizarConteo);
 $("#guionForm").estado.addEventListener("change", e => { e.target.dataset.estado = e.target.value; });
@@ -470,6 +485,7 @@ async function abrirBanco(alElegir) {
 }
 
 function pintarEscenas() {
+  G.sucio = true;                      // mover, quitar o agregar escenas también son cambios (abrirEditor lo reinicia)
   const cont = $("#edEscenas");
   cont.replaceChildren(...G.escenas.map((e, i) => {
     const set = (k, v) => { e[k] = v; if (k === "dialogo") { actualizarConteo(); wc.textContent = `${palabras(v)} palabras · ≈ ${seg(palabras(v))} s`; } };
@@ -550,8 +566,23 @@ async function guardarGuion(silencioso) {
     formato_grabacion: f.formato_grabacion.value.trim() || "1 toma en oficina + edición",
     ganchos_alternativos: lineas(f.ganchos.value), notas: lineas(f.notas.value)
   };
-  const r1 = await sb.from("guion").update(datos).eq("id", g.id);
+  // ¿Alguien más guardó este guion mientras lo tenías abierto?
+  const act = await sb.from("guion").select("actualizado_en").eq("id", g.id).maybeSingle();
+  if (act.data && G.abiertoEn && act.data.actualizado_en !== G.abiertoEn &&
+      !confirm("Otra persona guardó este guion mientras lo editabas. Si guardas, se pierden sus cambios. ¿Guardar de todas formas?")) return false;
+  const r1 = await sb.from("guion").update(datos).eq("id", g.id).select("actualizado_en").maybeSingle();
   if (r1.error) { fallo(r1.error, "guardar el guion"); return false; }
+  G.abiertoEn = r1.data?.actualizado_en ?? G.abiertoEn;
+  const filasSeguras = G.escenas.map((e, i) => ({
+    orden: i + 1, tipo: e.tipo, inicio_s: e.inicio_s ?? null, fin_s: e.fin_s ?? null,
+    dialogo: e.dialogo || "", texto_pantalla: e.texto_pantalla || "", plano: e.plano || null, camara: e.camara || null,
+    edicion: e.edicion || [], sketch_url: e.sketch_url || null, sketch_prompt: e.sketch_prompt || null,
+    sketch_texto: (e.sketch_texto || "").trim() || null, grabado: !!e.grabado, exportado: !!e.exportado }));
+  // Guardado en un solo paso (función guardar_escenas, SQL 10): si algo falla, las escenas quedan como estaban
+  const rpc = await sb.rpc("guardar_escenas", { p_guion: g.id, p_filas: filasSeguras });
+  if (!rpc.error) { Object.assign(g, datos); G.sucio = false; if (!silencioso) toast("Guion guardado"); return true; }
+  if (!/guardar_escenas|PGRST202|404/i.test(`${rpc.error.code} ${rpc.error.message}`)) { fallo(rpc.error, "guardar las escenas"); return false; }
+  // (Si la función aún no existe en la base, se usa el método anterior)
   const r2 = await sb.from("bloque").delete().eq("guion_id", g.id);
   if (r2.error) { fallo(r2.error, "guardar las escenas"); return false; }
   if (G.escenas.length) {
@@ -565,6 +596,7 @@ async function guardarGuion(silencioso) {
     if (r3.error) { fallo(r3.error, "guardar las escenas"); return false; }
   }
   Object.assign(g, datos);
+  G.sucio = false;
   if (!silencioso) toast("Guion guardado");
   return true;
 }
@@ -720,7 +752,7 @@ function hoja(g, escenas, total) {
   return h("article", { class: "sheet" },
     falta.length ? h("p", { class: "sb-falta no-print" }, `Falta elegir ${falta.join(" y ")}. Hazlo en el editor del guion o en «Ganchos y CTA» antes de grabar.`) : null,
     h("header", { class: "sh-head" },
-      h("div", { class: "sh-tag" }, h("b", {}, "STORYBOARD"), h("span", {}, `GUION ${g.numero ?? "–"} DE ${total}`)),
+      h("div", { class: "sh-tag" }, h("b", {}, "STORYBOARD"), h("span", {}, L.MODO && g.periodo_nombre ? `GUION ${g.numero ?? "–"} · ${g.periodo_nombre.toUpperCase()}` : `GUION ${g.numero ?? "–"} DE ${total}`)),
       h("h2", {}, g.titulo)),
     h("div", { class: "sh-meta" },
       meta("🛒", "Pilar", g.pilar), meta("◈", "Temática", g.tematica), meta("◎", "Objetivo", g.objetivo),

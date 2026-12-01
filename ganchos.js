@@ -58,7 +58,7 @@ async function cargar() {
     sb.from("gancho_tipo").select("*").order("familia").order("numero"),
     qk,
     sb.from("voto_pieza").select("*")]);
-  if (p.error) return fallo(p.error, "cargar ganchos y CTA (¿corriste 06_ganchos_cta.sql?)");
+  if (p.error) return fallo(p.error, "cargar ganchos y CTA");
   P.piezas = p.data; P.tipos = t.data || []; P.palabras = k.data || []; P.votos = v.data || [];
   if (L.MODO) { const ids = new Set(P.piezas.map(x => x.id)); P.votos = P.votos.filter(x => ids.has(x.pieza_id)); }
   if (!L.G?.lista?.length) await L.cargarGuiones?.();
