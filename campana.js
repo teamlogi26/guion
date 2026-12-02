@@ -49,13 +49,16 @@ function texto(a) {
   const t = a.titulo ? `«${a.titulo}»` : "";
   const estado = a.detalle?.estado ? ` (${String(a.detalle.estado).replace("_", " ")})` : "";
   const ent = { idea: "la idea", guion: "el guion" }[a.entidad] || a.entidad;
+  // Si fuiste tú: «Creaste», «Votaste»… Si fue otra persona: «Thiago creó»…
+  const yo = a.votante_id != null && a.votante_id === S.usuario?.id;
+  const v = (el, tu) => yo ? tu : `${quien(a.votante_id)} ${el}`;
   switch (a.accion) {
-    case "crear": return `${quien(a.votante_id)} creó ${ent} ${t}`;
-    case "editar": return `${quien(a.votante_id)} editó ${ent} ${t}${estado}`;
-    case "borrar": return a.entidad === "voto" ? `${quien(a.votante_id)} quitó su voto de ${t}` : `${quien(a.votante_id)} borró ${a.entidad === "nota" ? "una nota de" : ent} ${t}`;
-    case "votar": return `${quien(a.votante_id)} votó ★${a.detalle?.puntaje ?? ""} en ${t}`;
-    case "nota": return `${quien(a.votante_id)} dejó una nota en ${t}`;
-    case "mes": return `${quien(a.votante_id)} abrió el mes ${a.titulo || ""}`;
+    case "crear": return `${v("creó", "Creaste")} ${ent} ${t}`;
+    case "editar": return `${v("editó", "Editaste")} ${ent} ${t}${estado}`;
+    case "borrar": return a.entidad === "voto" ? `${v("quitó su voto de", "Quitaste tu voto de")} ${t}` : `${v("borró", "Borraste")} ${a.entidad === "nota" ? "una nota de" : ent} ${t}`;
+    case "votar": return `${v("votó", "Votaste")} ★${a.detalle?.puntaje ?? ""} en ${t}`;
+    case "nota": return `${v("dejó una nota en", "Dejaste una nota en")} ${t}`;
+    case "mes": return `${v("abrió el mes", "Abriste el mes")} ${a.titulo || ""}`;
     default: return `${quien(a.votante_id)} · ${a.accion} ${t}`;
   }
 }

@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=50">
+<link rel="stylesheet" href="styles.css?v=51">
 </head>
 <body>
 <div class="glow" id="glow"></div>
@@ -116,7 +116,7 @@
     <section class="view cloud" id="view-ideas" hidden>
       <div class="view-head">
         <div>
-          <div class="eyebrow">Paso 1 · Banco y calificación</div>
+          <div class="eyebrow">Paso 1 · Ideas y votación</div>
           <h2>Ideas</h2>
         </div>
         <div class="actions">
@@ -179,7 +179,7 @@
       <div id="gLista">
         <div class="view-head">
           <div>
-            <div class="eyebrow">Pasos 3 a 6 · Brief, guion y edición</div>
+            <div class="eyebrow">Paso 2 · Escribir el guion</div>
             <h2>Guiones</h2>
           </div>
           <div class="actions"><button class="btn primary" id="btnNuevoGuion">+ Nuevo guion</button></div>
@@ -238,7 +238,7 @@
     <section class="view cloud" id="view-ganchos" hidden>
       <div class="view-head">
         <div>
-          <div class="eyebrow">Antes del storyboard</div>
+          <div class="eyebrow">Paso 3 · Gancho y CTA</div>
           <h2>Ganchos y CTA</h2>
         </div>
         <div class="actions">
@@ -263,11 +263,12 @@
     <section class="view cloud" id="view-storyboard" hidden>
       <div class="view-head no-print">
         <div>
-          <div class="eyebrow">Paso 7 · Para grabar y editar</div>
+          <div class="eyebrow">Paso 4 · Storyboard para grabar</div>
           <h2>Storyboard</h2>
         </div>
         <div class="actions">
           <button class="btn" id="sbEditar">Editar guion</button>
+          <button class="btn" id="sbTele">Teleprompter</button>
           <button class="btn" id="sbTodos">PDF de todos</button>
           <button class="btn primary" id="sbImprimir">Imprimir / PDF</button>
         </div>
@@ -291,7 +292,7 @@
     <section class="view cloud" id="view-teleprompter" hidden>
       <div class="view-head">
         <div>
-          <div class="eyebrow">Paso 8 · A la hora de grabar</div>
+          <div class="eyebrow">Paso 5 · Grabar con teleprompter</div>
           <h2>Teleprompter</h2>
         </div>
       </div>
@@ -519,20 +520,20 @@
       <button class="x" type="button" data-close aria-label="Cerrar">×</button>
     </div>
     <label class="f">¿De qué idea sale? <select id="ngIdea" required></select></label>
-    <p style="color:var(--muted);font-size:13px">Se crea con 4 escenas (gancho, historia, moraleja y CTA) que luego editas.</p>
+    <p style="color:var(--muted);font-size:13px">Las ideas del mes más reciente salen primero, de la más votada a la menos. El guion se crea con 4 escenas (gancho, historia, moraleja y CTA) repartiendo el texto base, con tiempos pensados para 50–60 s.</p>
     <div class="dlg-foot"><span></span><button class="btn primary" type="submit">Crear guion</button></div>
   </form>
 </dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=50"></script>
-<script src="app.js?v=50"></script>
-<script src="guiones.js?v=50"></script>
-<script src="ganchos.js?v=50"></script>
-<script src="teleprompter.js?v=50"></script>
-<script src="admin.js?v=50"></script>
-<script src="campana.js?v=50"></script>
-<script src="sesion.js?v=50"></script>
+<script src="config.js?v=51"></script>
+<script src="app.js?v=51"></script>
+<script src="guiones.js?v=51"></script>
+<script src="ganchos.js?v=51"></script>
+<script src="teleprompter.js?v=51"></script>
+<script src="admin.js?v=51"></script>
+<script src="campana.js?v=51"></script>
+<script src="sesion.js?v=51"></script>
 </body>
 </html>

@@ -152,6 +152,8 @@ async function vista() {
   await pintar();
 }
 L.vistas.teleprompter = vista;
+// Desde Guiones o Storyboard: abrir el teleprompter con ese guion
+L.abrirTeleprompter = id => { T.guion = id; guardar(); L.irA("teleprompter"); };
 // Al salir de la pestaña se pausa
 new MutationObserver(() => { if ($("#view-teleprompter").hidden) { pausar(); if (marco.classList.contains("lleno") && !document.fullscreenElement) pseudo(false); } })
   .observe($("#view-teleprompter"), { attributes: true, attributeFilter: ["hidden"] });

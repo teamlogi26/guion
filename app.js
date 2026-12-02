@@ -476,6 +476,7 @@ function tarjetaIdea(i, umbral, max) {
         chipNotas(i)),
       h("div", { class: "chips" },
         guionDe(i) && h("span", { class: "chip guion-tag", title: "Abrir el guion", onclick: ev => { ev.stopPropagation(); window.__logi.abrirGuion?.(guionDe(i).id); } }, `GUION ${guionDe(i).numero ?? ""}`),
+        state.top?.has(i.id) && h("span", { class: "chip top-mes", title: "De las 3 más votadas del mes: candidata a guion" }, "🏆 Top del mes"),
         mio && h("span", { class: "chip votaste" }, `✓ Votaste ★${mio.puntaje}`),
         chipNotas(i),
         !mio && !guionDe(i) && state.usuario && i.estado !== "descartada" && h("span", { class: "chip falta-tag" }, "Falta tu voto"),
@@ -503,6 +504,11 @@ function tarjetaIdea(i, umbral, max) {
 }
 
 function pintarIdeas() {
+  // Las 3 más votadas del mes más reciente (sin guion aún): candidatas a pasar a guion
+  const mesAct = [...state.lotes].sort((a, b) => b.numero - a.numero)[0]?.id;
+  const cand = state.ideas.filter(i => i.lote_id === mesAct && i.estado !== "descartada" && i.estado !== "en_guion" && i.guion_id == null && votosDe(i.id).length)
+    .sort((a, b) => promedio(votosDe(b.id)) - promedio(votosDe(a.id)));
+  state.top = new Set(cand.slice(0, 3).map(i => i.id));
   const q = $("#fText").value.trim().toLowerCase();
   const fl = $("#fLote").value, fp = $("#fPilar").value, ft = $("#fTematica").value, fe = $("#fEstado").value, orden = $("#fOrden").value;
   const umbral = parseFloat($("#fUmbral").value) || 0;
@@ -585,8 +591,8 @@ function pintarCalc() {
   $("#crits").replaceChildren(...CRITERIOS.map(c => {
     const etiqueta = state.pesos.find(p => p.clave === c)?.etiqueta || c;
     const seg = h("div", { class: "seg" },
-      h("button", { type: "button", class: "si" + (d[c] ? " on" : ""), onclick: () => { d[c] = true; pintarCalc(); } }, "Sí"),
-      h("button", { type: "button", class: "no" + (!d[c] ? " on" : ""), onclick: () => { d[c] = false; pintarCalc(); } }, "No"));
+      h("button", { type: "button", class: "si" + (d[c] ? " on" : ""), onclick: () => { d[c] = true; pintarCalc(); autoCalc(); } }, "Sí"),
+      h("button", { type: "button", class: "no" + (!d[c] ? " on" : ""), onclick: () => { d[c] = false; pintarCalc(); autoCalc(); } }, "No"));
     return h("div", { class: "crit" }, h("div", {}, etiqueta, h("small", {}, `+${fmt(peso(c))} puntos`)), seg);
   }));
   d.formato = form.formato.value || null;
@@ -600,7 +606,28 @@ function pintarCalc() {
   $("#calcBar").style.width = (max ? Math.min(100, t / max * 100) : 0) + "%";
   pintarNivel();
 }
-form.formato.addEventListener("change", pintarCalc);
+form.formato.addEventListener("change", () => { pintarCalc(); autoCalc(); });
+// Calculadora, formato y nivel se guardan solos (como las estrellas) cuando la idea ya existe
+let tCalc;
+function autoCalc() {
+  const idea = state.editando;
+  if (!idea) return;
+  clearTimeout(tCalc);
+  tCalc = setTimeout(async () => {
+    const d = state.borrador;
+    const cambios = { ...Object.fromEntries(CRITERIOS.map(c => [c, !!d[c]])), formato: form.formato.value || null,
+      nivel_conciencia: d.nivel_conciencia ?? null };
+    cambios.calificada = !!(idea.calificada || CRITERIOS.some(c => d[c]));
+    if (idea.estado === "nueva" && cambios.calificada) cambios.estado = "calificada";
+    const { error } = await sb.from("idea").update(cambios).eq("id", idea.id);
+    if (error) return fallo(error, "guardar la calificación");
+    Object.assign(idea, cambios);
+    const p = state.ideas.find(i => i.id === idea.id);
+    if (p) { Object.assign(p, cambios); p.puntaje_total = puntaje({ ...p, ...cambios }); }
+    toast("Calificación guardada");
+    pintarIdeas();
+  }, 700);
+}
 form.pilar.addEventListener("change", pintarCalc);
 
 function pintarNivel() {
@@ -608,7 +635,7 @@ function pintarNivel() {
   $("#nivelSug").textContent = sug == null ? "Marca la calculadora para ver una sugerencia." : `Sugerido: nivel ${sug}. Confírmalo o elige otro.`;
   $("#niveles").replaceChildren(...NIVELES.map(([n, txt]) => h("button", {
     type: "button", class: "nivel-b" + (String(d.nivel_conciencia) === n ? " on" : "") + (String(sug) === n ? " sug" : ""),
-    title: txt, onclick: () => { d.nivel_conciencia = String(d.nivel_conciencia) === n ? null : Number(n); pintarNivel(); } },
+    title: txt, onclick: () => { d.nivel_conciencia = String(d.nivel_conciencia) === n ? null : Number(n); pintarNivel(); autoCalc(); } },
     h("b", {}, n), h("small", {}, txt))));
 }
 

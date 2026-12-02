@@ -204,6 +204,7 @@ function tarjetaGuion(g) {
         nueva.querySelector(".est-btn")?.focus();
       }),
       h("button", { class: "btn small", onclick: () => abrirEditor(g.id) }, "Editar"),
+      h("button", { class: "btn small", title: "Leer el guion en el teleprompter", onclick: () => L.abrirTeleprompter?.(g.id) }, "Teleprompter"),
       h("button", { class: "btn small primary", onclick: () => { G.sbGuion = g.id; L.irA("storyboard"); } }, "Storyboard")));
   return art;
 }
@@ -241,10 +242,19 @@ function barra(nombre, n, total) {
 
 // ---------- nuevo guion ----------
 $("#btnNuevoGuion").onclick = () => {
-  const ideas = L.state.ideas.filter(i => i.estado !== "descartada" && i.estado !== "en_guion" && i.guion_id == null)
-    .sort((a, b) => (b.estado === "aprobada") - (a.estado === "aprobada") || Number(b.puntaje_total) - Number(a.puntaje_total));
+  const ideas = L.state.ideas.filter(i => i.estado !== "descartada" && i.estado !== "en_guion" && i.guion_id == null);
+  // Agrupadas por mes (el más reciente primero) y, dentro, de la más votada a la menos
+  const prom = i => { const v = L.votosDe(i.id); return v.length ? v.reduce((s, x) => s + x.puntaje, 0) / v.length : -1; };
+  const orden = Object.fromEntries((L.state.lotes || []).map(l => [l.id, l.numero]));
+  const grupos = new Map();
+  for (const i of ideas) { const k = i.lote_id ?? 0; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(i); }
   const sel = $("#ngIdea");
-  sel.replaceChildren(...ideas.map(i => h("option", { value: i.id }, `${L.MODO && i.lote_nombre ? mesCorto(i.lote_nombre) + " · " : ""}#${i.numero ?? ""} · ${i.titulo}${i.estado === "aprobada" ? "  ✓ aprobada" : ""}`)));
+  sel.replaceChildren(...[...grupos.entries()].sort((a, b) => (orden[b[0]] ?? 0) - (orden[a[0]] ?? 0)).map(([k, lista]) =>
+    h("optgroup", { label: (L.state.lotes || []).find(l => l.id === k)?.nombre || "Sin mes" },
+      lista.sort((a, b) => prom(b) - prom(a) || Number(b.puntaje_total) - Number(a.puntaje_total)).map(i => {
+        const p = prom(i);
+        return h("option", { value: i.id }, `#${i.numero ?? ""} · ${i.titulo}${p >= 0 ? `  ★ ${fmt1(p)}` : "  (sin votos)"}${i.calificada ? ` · ${fmt1(Number(i.puntaje_total))}/14` : ""}`);
+      }))));
   if (!ideas.length) return toast("Primero agrega una idea en la pestaña Ideas", true);
   $("#dlgNuevoGuion").showModal();
 };
@@ -269,17 +279,36 @@ async function crearGuion(idea) {
   }
   const { data, error } = await sb.from("guion").insert(fila).select().single();
   if (error) return fallo(error, "crear el guion");
-  // Reparte el texto base como punto de partida: 1.ª línea → gancho, última → CTA, el resto → historia
-  const lineas = (idea.texto_base || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  const textos = lineas.length >= 3
-    ? [lineas[0], lineas.slice(1, -1).join(" "), "", lineas.at(-1)]
+  // Reparte el texto base: 1.ª línea → gancho, penúltima → moraleja, última → CTA, el resto → historia.
+  // Las líneas que son solo indicaciones (entre paréntesis) van a las notas del guion, no al diálogo.
+  const todas = (idea.texto_base || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const indicaciones = todas.filter(s => /^\(.*\)$/.test(s)).map(s => s.slice(1, -1).trim());
+  const lineas = todas.filter(s => !/^\(.*\)$/.test(s));
+  const n = lineas.length;
+  const textos = n >= 4 ? [lineas[0], lineas.slice(1, -2).join(" "), lineas[n - 2], lineas[n - 1]]
+    : n === 3 ? [lineas[0], lineas[1], "", lineas[2]]
     : [lineas[0] || "", lineas[1] || "", "", ""];
-  const base = [["gancho", 0, 5], ["historia", 5, 18], ["moraleja", 18, 26], ["cta", 26, 30]];
-  const { error: e2 } = await sb.from("bloque").insert(base.map(([tipo, a, b], i) => ({
-    guion_id: data.id, orden: i + 1, tipo, inicio_s: a, fin_s: b, dialogo: textos[i],
-    texto_pantalla: i === 0 ? (idea.texto_pantalla || "") : "",
-    plano: "Medio corto (frontal)", camara: "Estática" })));
+  // Tiempos según lo que se dice (3 palabras ≈ 1 s), con un mínimo por escena
+  const minimo = [4, 15, 6, 4], dur = textos.map((t, i) => Math.max(minimo[i], Math.round(palabras(t) / 3)));
+  let t0 = 0;
+  const tipos = ["gancho", "historia", "moraleja", "cta"];
+  const { error: e2 } = await sb.from("bloque").insert(tipos.map((tipo, i) => {
+    const fila = { guion_id: data.id, orden: i + 1, tipo, inicio_s: t0, fin_s: t0 + dur[i], dialogo: textos[i],
+      texto_pantalla: i === 0 ? (idea.texto_pantalla || "") : "", plano: "Medio corto (frontal)", camara: "Estática" };
+    t0 += dur[i];
+    return fila;
+  }));
   if (e2) return fallo(e2, "crear las escenas");
+  // El gancho y el CTA escritos quedan también en el banco (en uso), para que el guion no figure «sin gancho»
+  const piezas = [["gancho", textos[0]], ["cta", textos[3]]].filter(([, t]) => t);
+  const enlaces = {};
+  for (const [clase, texto] of piezas) {
+    const fila = { clase, texto, guion_id: data.id, estado: "en_uso", checklist: {}, ...(L.MODO ? { proyecto_id: L.proyId() } : {}) };
+    const r = await sb.from("pieza").insert(fila).select("id").single();
+    if (!r.error) enlaces[clase === "gancho" ? "gancho_id" : "cta_id"] = r.data.id;
+  }
+  const extra = { ...enlaces, ...(indicaciones.length ? { notas: indicaciones } : {}) };
+  if (Object.keys(extra).length) await sb.from("guion").update(extra).eq("id", data.id);
   await sb.from("idea").update({ estado: "en_guion" }).eq("id", idea.id);
   toast("Guion creado. Revisa cómo quedó repartido el texto en las escenas.");
   await cargarGuiones();
@@ -698,6 +727,7 @@ addEventListener("afterprint", () => {
   $$(".sheet").forEach(s => { s.style.zoom = ""; s.style.width = ""; });
 });
 $("#sbEditar").onclick = () => abrirEditor(G.sbGuion);
+$("#sbTele").onclick = () => L.abrirTeleprompter?.(G.sbGuion);
 
 async function pintarStoryboard(ids) {
   const escenas = await cargarEscenas(ids);
@@ -748,9 +778,10 @@ function hoja(g, escenas, total) {
         (e.edicion || []).length ? [h("p", {}, h("b", {}, "Edición:")), h("ul", {}, e.edicion.map(x => h("li", {}, x)))] : null,
         textos.length ? [h("p", {}, h("b", {}, "Texto en pantalla:")), h("ul", { class: "tp" }, textos.map(x => h("li", {}, x)))] : null));
   });
-  const falta = [!g.gancho_id && "el gancho", !g.cta_id && "el CTA"].filter(Boolean);
+  const escrito = tipos => escenas.some(e => tipos.includes(e.tipo) && hablado(e.dialogo).trim());
+  const falta = [!g.gancho_id && !escrito(["gancho"]) && "el gancho", !g.cta_id && !escrito(["cta", "moraleja_cta"]) && "el CTA"].filter(Boolean);
   return h("article", { class: "sheet" },
-    falta.length ? h("p", { class: "sb-falta no-print" }, `Falta elegir ${falta.join(" y ")}. Hazlo en el editor del guion o en «Ganchos y CTA» antes de grabar.`) : null,
+    falta.length ? h("p", { class: "sb-falta no-print" }, `Falta escribir ${falta.join(" y ")}. Escríbelo en la escena del editor o elígelo del banco en «Gancho y CTA».`) : null,
     h("header", { class: "sh-head" },
       h("div", { class: "sh-tag" }, h("b", {}, "STORYBOARD"), h("span", {}, L.MODO && g.periodo_nombre ? `GUION ${g.numero ?? "–"} · ${g.periodo_nombre.toUpperCase()}` : `GUION ${g.numero ?? "–"} DE ${total}`)),
       h("h2", {}, g.titulo)),
